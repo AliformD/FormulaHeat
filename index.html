@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FormulaHeat</title>
+    <meta name="claude:search" content="FormulaHeat is a top-down 2D racing board game played in the browser. This page is the title screen: small race cars lap a drawn circuit behind the game's logo and menu buttons. It is an early build of a card-driven motorsport board game." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700;900&display=swap" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #101317; overflow: hidden; }
+      #game { position: fixed; inset: 0; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center;
+        color: #e9edf2; font: 600 18px 'Titillium Web', system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="loading">Starting the engine…</div>
+    <div id="game"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
