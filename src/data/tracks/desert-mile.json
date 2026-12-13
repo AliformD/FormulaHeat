@@ -1,0 +1,68 @@
+{
+  "id": "desert-mile",
+  "name": "Desert Mile",
+  "description": "Long flat-out straights and a few big brakes. Slipstream heaven.",
+  "defaultLaps": 2,
+  "startHeading": 0,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 14
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 9
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 13
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 60,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 10
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 120,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "pit": {
+    "entryAfterSpace": 58,
+    "exitSpace": 3,
+    "side": "right"
+  },
+  "scenery": {
+    "grandstands": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "trees": 12,
+    "ground": "desert"
+  }
+}

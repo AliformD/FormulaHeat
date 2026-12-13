@@ -1,4 +1,8 @@
 import riverside from '../../data/tracks/riverside-park.json';
+import desert from '../../data/tracks/desert-mile.json';
+import harbour from '../../data/tracks/harbour-streets.json';
+import alpine from '../../data/tracks/alpine-ring.json';
+import coastline from '../../data/tracks/coastline.json';
 import type { BotSkill } from '../../engine/bot';
 import type { TrackFile } from '../../engine/trackFile';
 import type { Game } from '../Game';
@@ -19,8 +23,11 @@ export interface RaceSetup {
   onFinish?: (game: Game, rows: ResultRow[]) => void;
 }
 
-/** All the tracks you can pick. More are added in later phases. */
-export const allTracks: TrackFile[] = [riverside as TrackFile];
+/** The tracks that come with the game. */
+export const builtInTracks: TrackFile[] = [riverside, desert, harbour, alpine, coastline] as TrackFile[];
+
+/** All the tracks you can pick (built-in, plus any made in the track editor). */
+export const allTracks: TrackFile[] = [...builtInTracks];
 
 export function defaultSetup(): RaceSetup {
   return {

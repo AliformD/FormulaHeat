@@ -1,0 +1,85 @@
+{
+  "id": "coastline",
+  "name": "Coastline GP",
+  "description": "Fast sweeping bends along the sea. Brave drivers win here.",
+  "defaultLaps": 2,
+  "startHeading": 0,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 10
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 60,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 13
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": -30,
+      "speed": 7
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 120,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 12
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 60,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "pit": {
+    "entryAfterSpace": 62,
+    "exitSpace": 3,
+    "side": "right"
+  },
+  "scenery": {
+    "grandstands": [
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "trees": 45,
+    "ground": "grass"
+  }
+}

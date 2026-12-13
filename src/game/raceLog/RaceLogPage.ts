@@ -1,7 +1,7 @@
 import ring from '../../data/tracks/test-ring.json';
 import twisty from '../../data/tracks/test-twisty.json';
-import riverside from '../../data/tracks/riverside-park.json';
-import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
+import { trackDataFromFile } from '../../engine/trackFile';
+import { builtInTracks } from '../race/raceSetup';
 import { SimpleBot } from '../../engine/bot';
 import { describeEvent, type RaceEvent } from '../../engine/log';
 import { Race, type Driver } from '../../engine/race';
@@ -16,7 +16,7 @@ import { carColors } from '../theme';
  * game while it is open. It goes away when the real race screen arrives.
  */
 
-const tracks: TrackData[] = [trackDataFromFile(riverside as TrackFile), ring, twisty];
+const tracks: TrackData[] = [...builtInTracks.map((t) => trackDataFromFile(t)), ring, twisty];
 
 const css = `
 .rl { position: fixed; inset: 0; overflow: auto; background: #101317; color: #e9edf2;
