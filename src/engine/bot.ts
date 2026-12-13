@@ -114,6 +114,7 @@ export class Bot implements Driver {
         score += Math.min(heatInHand, cooldownForGear(race.rules, option.gear)) * 1.2;
         if (this.profile.plansAhead && !mistake) score -= this.nextCornerRisk(race, car, option.gear, speed, engineLeft - cornerHeat);
         if (race.f1.tires) score -= this.tireCost(race, car, speed, mistake);
+        if (race.f1.ers) score += this.ersChargeValue(race, car, speed);
         for (const check of Bot.planChecks) score += check.score(race, car, { gear: option.gear, speed }, this);
         // Small tie-breaker: keep the best cards for later.
         score -= cards.reduce((s, c) => s + (c.kind === 'stress' ? 0 : 0.01 * c.value), 0);
@@ -320,6 +321,41 @@ export class Bot implements Driver {
       if (car.tire.wear - extra < race.f1Config.wear.blowoutBelow + 2) return false;
     }
     return true;
+  }
+
+  /** How much charging the battery in this plan's corners is worth (in spaces). */
+  private ersChargeValue(race: Race, car: CarState, speed: number): number {
+    const cfg = race.f1Config.ers;
+    let charge = 0;
+    for (const x of cornersCrossed(race.track, car.distance, car.distance + speed)) {
+      charge += speed < x.corner.speed ? cfg.chargeUnder : speed === x.corner.speed ? cfg.chargeAt : cfg.chargeOver;
+    }
+    const room = cfg.capacity - car.ers;
+    return Math.min(charge, room) * 0.4;
+  }
+
+  /**
+   * Spend the battery? Right after a corner it's cheap: do it if the extra
+   * spaces don't cost Heat. Away from corners it's expensive: only when the
+   * battery is nearly full, or near the finish.
+   */
+  wantsErs(race: Race, car: CarState): boolean {
+    const option = race.ersOption(car);
+    if (!option) return false;
+    const turn = race.turnOf(car);
+    if (this.wouldMissStop(race, car, option.spaces)) return false;
+    const reach = car.distance + option.spaces;
+    const extraHeat = race.heatForCorners(car, turn.startDistance, reach, turn.speed) - race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
+    if (extraHeat > 0 && (extraHeat * this.heatWeight > option.spaces || race.heatForCorners(car, turn.startDistance, reach, turn.speed) > car.engine.length)) return false;
+    if (race.f1.tires) {
+      let wear = 0;
+      for (const x of cornersCrossed(race.track, car.distance, reach)) wear += cornerWear(car.tire.compound, turn.speed, x.corner.speed, race.f1Config, race.isWet(car));
+      if (car.tire.wear - wear < race.f1Config.wear.blowoutBelow + 2) return false;
+    }
+    const cfg = race.f1Config.ers;
+    if (option.cost === cfg.spendAfterCorner.cost) return true;
+    const nearFinish = race.finishDistance - car.distance <= 20;
+    return nearFinish || car.ers >= cfg.capacity - cfg.chargeAt || (this.profile.aggression > 0.6 && car.ers >= cfg.capacity - cfg.chargeUnder);
   }
 
   /** Would moving `extra` more spaces take us past our planned pit stop? */

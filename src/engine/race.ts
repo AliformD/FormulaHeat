@@ -46,6 +46,8 @@ export interface Driver {
   choosePit?(race: Race, car: CarState): { compound: Compound; refreshDeck: boolean };
   /** After moving: pay Heat to flip for extra speed? */
   wantsBoost(race: Race, car: CarState): boolean;
+  /** After slipstream: spend ERS battery for extra spaces? */
+  wantsErs?(race: Race, car: CarState): boolean;
   /** Next to or right behind a car: take the free spaces? */
   wantsSlipstream(race: Race, car: CarState): boolean;
   /** Which cards to throw away before drawing (by card id). */
@@ -60,7 +62,7 @@ export interface Driver {
  *   2. reveal     (show cards, Stress flips, move)
  *      adrenaline (cars at the back: +1 space, +1 cooldown)
  *   3. react      (cooldown, boost)
- *   4. slipstream
+ *   4. slipstream (then ERS, with F1 rules)
  *   5. corners    (pay Heat for going too fast, or spin out)
  *   6. discard
  *   7. draw       (fill your hand back up)
@@ -117,6 +119,7 @@ export class Race {
         pitStops: 0,
         pitState: 'none',
         exitBoost: 0,
+        ers: this.f1.ers ? this.f1Config.ers.start : 0,
         place: 0,
         stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1 },
       };
@@ -244,6 +247,7 @@ export class Race {
         cooldownLeft: 0,
         boostsUsed: 0,
         slipstreamed: false,
+        ersUsed: false,
         spunOut: false,
         pitting: false,
         enteredPit: false,
@@ -386,6 +390,45 @@ export class Race {
   }
 
   /**
+   * ERS (F1 rules), between slipstream and corners: spend battery for extra
+   * spaces. Like slipstream, it does NOT add to your speed for corners.
+   * Right after a corner (your move went through one this turn) it's cheap.
+   */
+  ersOption(car: CarState): { cost: number; spaces: number } | null {
+    if (!this.f1.ers) return null;
+    const turn = this.turns.get(car.id);
+    if (!turn || turn.step !== 'corners' || turn.ersUsed || turn.enteredPit || car.pitState !== 'none') return null;
+    const cfg = this.f1Config.ers;
+    const afterCorner = cornersCrossed(this.track, turn.startDistance, car.distance).length > 0;
+    const option = afterCorner ? cfg.spendAfterCorner : cfg.spendOther;
+    return car.ers >= option.cost ? { ...option } : null;
+  }
+
+  canUseErs(car: CarState): boolean {
+    return this.ersOption(car) !== null;
+  }
+
+  useErs(car: CarState): void {
+    const option = this.ersOption(car);
+    if (!option) throw new Error(`${car.name} can't use ERS now.`);
+    const turn = this.turnOf(car);
+    const from = car.distance;
+    car.ers -= option.cost;
+    turn.ersUsed = true;
+    this.moveCar(car, option.spaces);
+    this.events.push({ type: 'ers', car: car.name, spent: option.cost, spaces: car.distance - from, from, to: car.distance, lane: car.lane, battery: car.ers });
+  }
+
+  /** Charge the battery for a corner: braking under the printed speed charges most. */
+  private chargeErs(car: CarState, speed: number, printed: number): void {
+    const cfg = this.f1Config.ers;
+    const amount = speed < printed ? cfg.chargeUnder : speed === printed ? cfg.chargeAt : cfg.chargeOver;
+    const before = car.ers;
+    car.ers = Math.min(cfg.capacity, car.ers + amount);
+    if (car.ers > before) this.events.push({ type: 'ersCharge', car: car.name, amount: car.ers - before, battery: car.ers });
+  }
+
+  /**
    * Step 5: check every corner line crossed this turn, in order.
    * Too fast = pay 1 Heat for each point over the limit.
    * Can't pay = spin out.
@@ -400,6 +443,7 @@ export class Race {
       if (over <= car.engine.length) {
         this.payHeat(car, over);
         this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over });
+        if (this.f1.ers) this.chargeErs(car, turn.speed, crossing.corner.speed);
         continue;
       }
       this.spinOut(car, crossing.lineAt, limit, turn.speed);
@@ -498,6 +542,7 @@ export class Race {
       if (this.canBoost(car) && driver.wantsBoost(this, car)) this.boost(car);
       this.endReact(car);
       this.slipstream(car, this.canSlipstream(car) && driver.wantsSlipstream(this, car));
+      if (this.canUseErs(car) && driver.wantsErs?.(this, car)) this.useErs(car);
       this.checkCorners(car);
       this.discard(car, driver.chooseDiscards(this, car));
       this.draw(car);

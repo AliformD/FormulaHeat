@@ -36,6 +36,7 @@ export interface F1Config {
   };
   ers: {
     capacity: number;
+    start: number;
     chargeUnder: number;
     chargeAt: number;
     chargeOver: number;

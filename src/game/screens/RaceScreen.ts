@@ -358,6 +358,19 @@ export class RaceScreen extends Screen implements HumanSeat {
     return answer === 'Slipstream';
   }
 
+  async askErs(car: CarState, cost: number, spaces: number): Promise<boolean> {
+    const turn = this.race.turnOf(car);
+    const reach = car.distance + spaces;
+    const extra = this.race.heatForCorners(car, turn.startDistance, reach, turn.speed) - this.race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
+    const warn = extra > 0 ? ` ⚠ That reaches a corner: +${extra} Heat.` : '';
+    const answer = await this.playmat.ask(
+      `Deploy ERS? (battery ${car.ers})`,
+      `Spend ${cost} battery to move ${spaces} more spaces. Your speed for corners stays ${turn.speed}.${warn}`,
+      ['Deploy', 'Save it'],
+    );
+    return answer === 'Deploy';
+  }
+
   async askDiscard(car: CarState): Promise<number[]> {
     await this.passTo(car);
     return this.playmat.discard(car);
@@ -488,6 +501,16 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'penalty':
         this.bubble(view, 'Penalty!', 0xff3b30);
         break;
+      case 'ers':
+        this.bubble(view, `⚡ ERS +${event.spaces}`, 0x39d0ff);
+        sound.play('boost');
+        this.ersTrail(view);
+        await this.drive(view, event.to, event.lane);
+        break;
+      case 'ersCharge':
+        this.bubble(view, `🔋 +${event.amount}`, 0x39d0ff);
+        sound.play('charge');
+        break;
       case 'finish':
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
         if (this.controller.isHuman(car) || event.place === 1) sound.play('cheer');
@@ -513,6 +536,22 @@ export class RaceScreen extends Screen implements HumanSeat {
     const view = this.cars.get(car.id)!;
     this.camera.follow(null);
     if (!this.camera.manual) await this.camera.lookAt(view.x, view.y, Math.max(this.camera.fitZoom(), 0.9), true, 450);
+  }
+
+  /** Blue sparks behind a car using ERS. */
+  private ersTrail(view: CarView): void {
+    for (let i = 0; i < 14; i++) {
+      void wait(i * 40).then(() => {
+        if (this.destroyed) return;
+        const spark = new Graphics().circle(0, 0, 3 + Math.random() * 3).fill({ color: 0x39d0ff, alpha: 0.9 });
+        spark.position.set(view.x + (Math.random() - 0.5) * 10, view.y + (Math.random() - 0.5) * 10);
+        this.track.effectLayer.addChild(spark);
+        void tween(500, (t) => {
+          spark.alpha = 0.9 * (1 - t);
+          spark.scale.set(1 - t * 0.6);
+        }).then(() => spark.destroy());
+      });
+    }
   }
 
   /** A puff of smoke at a car (blowouts, crashes). */
@@ -570,7 +609,8 @@ export class RaceScreen extends Screen implements HumanSeat {
       const gap = i === finished.length ? 'Leader' : `-${lead - c.distance}`;
       const tire = race.f1.tires ? ` · ${compoundNames[c.tire.compound][0]}${Math.round(c.tire.wear)}%` : '';
       const pit = c.pitState === 'inPit' ? ' · PIT' : race.requiredStops > 0 ? ` · ${c.pitStops}🔧` : '';
-      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}${pit}`;
+      const ers = race.f1.ers ? ` · ⚡${c.ers}` : '';
+      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}${ers}${pit}`;
     });
     this.standings.text = `Lap ${Math.min(race.laps, Math.max(1, ...order.map((c) => race.lapOf(c)), 1))}/${race.laps} · Round ${race.round}\n${rows.join('\n')}`;
   }

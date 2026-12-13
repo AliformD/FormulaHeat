@@ -54,6 +54,18 @@ export class CarStatus extends Container {
       this.tireText.text = '';
       this.setsText.text = '';
     }
-    this.ersText.text = '';
+    if (race.f1.ers) {
+      // Battery: one cell per unit.
+      const cap = race.f1Config.ers.capacity;
+      const top = race.f1.tires ? 54 : 0;
+      this.ersText.text = `⚡ ERS ${car.ers}/${cap}`;
+      this.ersText.position.set(0, top);
+      const cell = Math.min(14, Math.floor(170 / cap) - 3);
+      for (let i = 0; i < cap; i++) {
+        g.roundRect(i * (cell + 3), top + 22, cell, 12, 3).fill(i < car.ers ? 0x39d0ff : 0x2a2f36);
+      }
+    } else {
+      this.ersText.text = '';
+    }
   }
 }
