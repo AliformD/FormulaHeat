@@ -39,6 +39,10 @@ export class SetupScreen extends Screen {
         this.setup.bots = n;
         this.refresh();
       }),
+      new Stepper<NonNullable<RaceSetup['grid']>>('Starting grid', ['random', 'humans-front', 'humans-back'], 'random', (g) => ({ random: 'Random', 'humans-front': 'Humans at the front', 'humans-back': 'Humans at the back' })[g], (g) => {
+        this.setup.grid = g;
+        this.refresh();
+      }),
       new Stepper<BotSkill>('Bot skill', ['easy', 'normal', 'hard'], this.setup.botSkill, (s) => s[0].toUpperCase() + s.slice(1), (s) => {
         this.setup.botSkill = s;
         this.refresh();

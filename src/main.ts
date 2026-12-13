@@ -1,6 +1,7 @@
 import { Game } from './game/Game';
 import { TitleScreen } from './game/screens/TitleScreen';
 import { theme } from './game/theme';
+import { sound } from './game/audio/sound';
 
 /** The starting point of the game. The browser runs this first. Like `Main()` in C#. */
 async function main(): Promise<void> {
@@ -20,6 +21,11 @@ async function main(): Promise<void> {
 
   const host = document.getElementById('game');
   if (!host) throw new Error('Missing #game element in index.html');
+
+  // Browsers only allow sound after a click or key press.
+  const unlock = () => sound.unlock();
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
 
   const game = new Game();
   await game.start(host);

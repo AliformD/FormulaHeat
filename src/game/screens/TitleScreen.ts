@@ -5,6 +5,9 @@ import { angleDiff, buildClosedPath, pointAt, type ClosedPath, type Point } from
 import { Button } from '../ui/Button';
 import { RaceLogPage } from '../raceLog/RaceLogPage';
 import { SetupScreen } from './SetupScreen';
+import { SettingsPanel } from './SettingsPanel';
+import { HowToPlayScreen } from './HowToPlayScreen';
+import { sound } from '../audio/sound';
 import { carColors, theme } from '../theme';
 import { Screen } from './Screen';
 
@@ -60,6 +63,10 @@ export class TitleScreen extends Screen {
     this.toast.position.set(1090, theme.designHeight - 40);
     this.toast.alpha = 0;
     this.addChild(this.toast);
+  }
+
+  onShow(): void {
+    sound.playMusic('menu');
   }
 
   update(deltaMs: number): void {
@@ -195,13 +202,14 @@ export class TitleScreen extends Screen {
     const comingSoon = (what: string) => () => this.showToast(`${what} is coming in a later build.`);
     const buttons = [
       new Button({ label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
+      new Button({ label: 'Grand Prix', onClick: comingSoon('Grand Prix') }),
       new Button({ label: 'Season', onClick: comingSoon('Season mode') }),
-      new Button({ label: 'Settings', onClick: comingSoon('Settings') }),
-      new Button({ label: 'How to play', onClick: comingSoon('How to play') }),
+      new Button({ label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
+      new Button({ label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
       new Button({ label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
     ];
     buttons.forEach((b, i) => {
-      b.position.set(left, 400 + i * 78);
+      b.position.set(left, 390 + i * 74);
       menu.addChild(b);
     });
 

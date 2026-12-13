@@ -87,7 +87,7 @@ export class Race {
         played: [],
         finished: false,
         place: 0,
-        stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0 },
+        stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1 },
       };
       const startCards = [
         ...this.cardMaker.makeMany(this.rules.startingDeck),
@@ -362,6 +362,11 @@ export class Race {
     // Lap and finish messages.
     const startLap = Math.floor(turn.startDistance / this.track.spaces);
     const nowLap = Math.floor(car.distance / this.track.spaces);
+    if (nowLap > startLap && nowLap >= 1) {
+      // A lap was completed this turn (the first crossing from the grid doesn't count).
+      car.stats.lapRounds.push(this.round - car.stats.lapStartRound + 1);
+      car.stats.lapStartRound = this.round + 1;
+    }
     if (car.distance >= this.finishDistance && turn.startDistance < this.finishDistance) {
       this.crossedThisRound.push(car);
     } else if (nowLap > startLap && nowLap >= 1) {
