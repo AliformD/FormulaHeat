@@ -27,6 +27,7 @@ engine what happens, then animate it.
 - **Phase 0:** title screen.
 - **Phase 1:** the rules engine for base Heat, with tests. Click **Test race (rules log)** on the title screen to watch bots race and read the log.
 - **Phase 2:** tracks are drawn from track files (straights and corners). Click **Single race** to race one bot on Riverside Park, with cars that drive space by space.
+- **Phase 3:** the playmat: gear stick, engine, deck, discard, your hand of cards, and the play area. Cards slide, flip and fly between piles. While you pick cards, a ring on the track shows where you'd end up and what the corners will cost.
 
 ## Tools used
 
