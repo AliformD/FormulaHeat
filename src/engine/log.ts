@@ -14,13 +14,13 @@ export type RaceEvent =
   | { type: 'round'; round: number }
   | { type: 'plan'; car: string; fromGear: number; gear: number; shiftHeat: number; cards: string[] }
   | { type: 'stress'; car: string; flipped: string[]; got: number }
-  | { type: 'move'; car: string; speed: number; from: number; to: number; blocked: boolean }
-  | { type: 'adrenaline'; car: string; to: number }
+  | { type: 'move'; car: string; speed: number; from: number; to: number; lane: number; blocked: boolean }
+  | { type: 'adrenaline'; car: string; to: number; lane: number }
   | { type: 'cooldown'; car: string; amount: number }
-  | { type: 'boost'; car: string; flipped: string[]; got: number; speed: number; to: number }
-  | { type: 'slipstream'; car: string; from: number; to: number }
+  | { type: 'boost'; car: string; flipped: string[]; got: number; speed: number; to: number; lane: number }
+  | { type: 'slipstream'; car: string; from: number; to: number; lane: number }
   | { type: 'corner'; car: string; limit: number; speed: number; heatPaid: number }
-  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number }
+  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number; lane: number }
   | { type: 'discard'; car: string; cards: string[] }
   | { type: 'reshuffle'; car: string; cards: number }
   | { type: 'lap'; car: string; lap: number; of: number }

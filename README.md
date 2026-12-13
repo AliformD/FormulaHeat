@@ -26,6 +26,7 @@ engine what happens, then animate it.
 
 - **Phase 0:** title screen.
 - **Phase 1:** the rules engine for base Heat, with tests. Click **Test race (rules log)** on the title screen to watch bots race and read the log.
+- **Phase 2:** tracks are drawn from track files (straights and corners). Click **Single race** to race one bot on Riverside Park, with cars that drive space by space.
 
 ## Tools used
 

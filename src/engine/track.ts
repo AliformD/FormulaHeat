@@ -23,6 +23,8 @@ export interface TrackData {
   /** How many spaces in one lap. */
   spaces: number;
   corners: Corner[];
+  /** The pit lane, if the track has one (used from Phase 8). */
+  pit?: { entryAfterSpace: number; exitSpace: number };
 }
 
 /** A corner you cross on one move, with where it is in "race distance". */
