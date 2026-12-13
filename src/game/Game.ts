@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval'; // Lets PixiJS run on pages with strict security r
 import { Application, Container, Graphics } from 'pixi.js';
 import { theme } from './theme';
 import type { Screen } from './screens/Screen';
-import { updateTweens } from './anim/tween';
+import { clearTweens, updateTweens } from './anim/tween';
 
 /**
  * Owns the PixiJS app, scales the screen to fit the window,
@@ -38,6 +38,7 @@ export class Game {
 
   show(screen: Screen): void {
     if (this.current) {
+      clearTweens();
       this.root.removeChild(this.current);
       this.current.destroy({ children: true });
     }

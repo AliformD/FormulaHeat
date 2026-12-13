@@ -1,0 +1,84 @@
+{
+  "id": "alpine-ring",
+  "name": "Alpine Ring",
+  "description": "A mountain circuit with a bit of everything.",
+  "defaultLaps": 2,
+  "startHeading": 0,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 12
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 75,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 8
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 105,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 12
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": -45,
+      "speed": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 45,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "pit": {
+    "entryAfterSpace": 60,
+    "exitSpace": 3,
+    "side": "right"
+  },
+  "scenery": {
+    "grandstands": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "trees": 60,
+    "ground": "snow"
+  }
+}

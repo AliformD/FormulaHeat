@@ -74,3 +74,11 @@ export function finishAllTweens(): void {
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
+
+/**
+ * Drop every running tween without finishing it. Used when leaving a screen:
+ * anything still waiting on an animation just stops (it never continues).
+ */
+export function clearTweens(): void {
+  running.length = 0;
+}
