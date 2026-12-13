@@ -49,14 +49,15 @@ export class RaceController {
     const order = race.raceOrder();
 
     // 1. Everyone plans, face down. Bots first (instant), then humans.
-    for (const car of order) {
+    const active = order.filter((car) => race.turnOf(car).step !== 'done');
+    for (const car of active) {
       const seat = this.seat(car);
       if (seat.kind === 'bot') {
         const plan = seat.driver.planTurn(race, car);
         race.plan(car, plan.gear, plan.cardIds);
       }
     }
-    for (const car of order) {
+    for (const car of active) {
       const seat = this.seat(car);
       if (seat.kind === 'human') {
         const plan = await seat.seat.planTurn(car);
@@ -67,7 +68,8 @@ export class RaceController {
     this.shownEvents = race.events.length;
 
     // 2. Cars take their turns, leader first.
-    for (const car of order) {
+    for (const car of active) {
+      if (!race.isRacing(car)) continue;
       await this.animator.turnStarts(car);
       const seat = this.seat(car);
       race.reveal(car);

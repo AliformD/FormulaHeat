@@ -4,7 +4,8 @@ import type { CarState } from './car';
 import type { Driver, Race } from './race';
 import { createRng, type Rng } from './random';
 import { cooldownForGear } from './rules';
-import { nextCorner } from './track';
+import { cornersCrossed, nextCorner } from './track';
+import { cornerWear, type Compound } from './f1';
 
 /**
  * Bots: computer drivers.
@@ -105,6 +106,7 @@ export class Bot implements Driver {
         // Low gears cool the engine down. Worth something if Heat is clogging the hand.
         score += Math.min(heatInHand, cooldownForGear(race.rules, option.gear)) * 1.2;
         if (this.profile.plansAhead && !mistake) score -= this.nextCornerRisk(race, car, option.gear, speed, engineLeft - cornerHeat);
+        if (race.f1.tires) score -= this.tireCost(race, car, speed, mistake);
         for (const check of Bot.planChecks) score += check.score(race, car, { gear: option.gear, speed }, this);
         // Small tie-breaker: keep the best cards for later.
         score -= cards.reduce((s, c) => s + (c.kind === 'stress' ? 0 : 0.01 * c.value), 0);
@@ -115,6 +117,58 @@ export class Bot implements Driver {
     }
     if (!best) throw new Error(`${car.name}'s bot found no legal move.`);
     return { gear: best.gear, cardIds: best.cards.map((c) => c.id) };
+  }
+
+  /**
+   * Tire thinking: wear costs a little (more for careful bots), and a
+   * blowout far from the pits is a disaster.
+   */
+  tireCost(race: Race, car: CarState, speed: number, mistake: boolean): number {
+    const cfg = race.f1Config;
+    let wear = 0;
+    for (const x of cornersCrossed(race.track, car.distance, car.distance + speed)) {
+      wear += cornerWear(car.tire.compound, speed, x.corner.speed, cfg, race.isWet(car));
+    }
+    const left = car.tire.wear - wear;
+    let cost = wear * this.wearWeight(race, car);
+    if (!mistake && left < cfg.wear.blowoutBelow + 1) {
+      const away = race.spacesToPitEntry(car);
+      const canLimp = away !== null && away - speed <= cfg.wear.limpInSpaces && away - speed >= 0;
+      cost += canLimp ? 6 : 40;
+    }
+    return cost;
+  }
+
+  /**
+   * How many spaces 1% of tire wear is worth to this bot right now.
+   * The bot works out how much wear it needs just to take the corners left
+   * (before its next pit stop, or the finish) at their printed speed. The
+   * less spare wear it has, the more careful it gets.
+   */
+  wearWeight(race: Race, car: CarState): number {
+    const base = 0.22 - this.profile.aggression * 0.12;
+    const cfg = race.f1Config;
+    const cornersLeft = this.cornersUntilStop(race, car);
+    const need = cornersLeft * cfg.tires[car.tire.compound].wearRate * cfg.wear.atFactor;
+    const ratio = need / Math.max(1, car.tire.wear - cfg.wear.blowoutBelow);
+    return base * (1 + 10 * Math.max(0, ratio - 0.5));
+  }
+
+  /** Corners left until this bot's next planned stop (or the finish line). */
+  cornersUntilStop(race: Race, car: CarState): number {
+    const end = this.plannedStopAt(race, car) ?? race.finishDistance;
+    return cornersCrossed(race.track, car.distance, Math.max(car.distance, end)).length;
+  }
+
+  /** Race distance where this bot plans to pit next (null = no stop planned). Pit rules fill this in. */
+  plannedStopAt(_race: Race, _car: CarState): number | null {
+    return null;
+  }
+
+  /** The tire this bot starts the race on. Pushers like softs, careful bots like hards. */
+  startingTire(): Compound {
+    const a = this.profile.aggression + (this.rng.next() - 0.5) * 0.3;
+    return a > 0.66 ? 'soft' : a < 0.33 ? 'hard' : 'medium';
   }
 
   /**
@@ -140,7 +194,17 @@ export class Bot implements Driver {
     const reach = car.distance + 4 + race.rules.slipstreamSpaces;
     const owed = race.heatForCorners(car, turn.startDistance, reach, worstSpeed);
     const keep = this.profile.aggression > 0.7 ? 1 : 2;
-    return car.engine.length - cost >= Math.max(keep, owed);
+    if (car.engine.length - cost < Math.max(keep, owed)) return false;
+    if (race.f1.tires) {
+      // Extra tire wear from going faster through corners crossed (or close).
+      let extra = 0;
+      for (const x of cornersCrossed(race.track, turn.startDistance, reach)) {
+        extra += cornerWear(car.tire.compound, worstSpeed, x.corner.speed, race.f1Config) - cornerWear(car.tire.compound, turn.speed, x.corner.speed, race.f1Config);
+      }
+      if (extra * this.wearWeight(race, car) > 2.5) return false;
+      if (car.tire.wear - extra < race.f1Config.wear.blowoutBelow + 2) return false;
+    }
+    return true;
   }
 
   wantsSlipstream(race: Race, car: CarState): boolean {

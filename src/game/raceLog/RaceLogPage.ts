@@ -2,7 +2,9 @@ import ring from '../../data/tracks/test-ring.json';
 import twisty from '../../data/tracks/test-twisty.json';
 import { trackDataFromFile } from '../../engine/trackFile';
 import { builtInTracks } from '../race/raceSetup';
-import { SimpleBot } from '../../engine/bot';
+import { Bot, makeProfile } from '../../engine/bot';
+import { allF1, baseHeatOnly } from '../../engine/f1';
+import { createRng } from '../../engine/random';
 import { describeEvent, type RaceEvent } from '../../engine/log';
 import { Race, type Driver } from '../../engine/race';
 import { botNames, results } from '../../engine/simulate';
@@ -86,6 +88,7 @@ export class RaceLogPage {
           <label>Bots <input data-k="bots" type="number" min="2" max="20" value="6"></label>
           <label>Laps <input data-k="laps" type="number" min="1" max="5" value="2"></label>
           <label>Seed <input data-k="seed" type="number" min="1" value="1"></label>
+          <label>Rules <select data-k="rules"><option value="f1">F1 rules</option><option value="base">Base board game</option></select></label>
           <button class="primary" data-k="run">Run race</button>
           <button data-k="new">New random race</button>
         </div>
@@ -123,9 +126,15 @@ export class RaceLogPage {
     const laps = this.num('laps', 1, 5);
     const seed = this.num('seed', 1, 999999999);
 
-    const race = new Race({ track, cars: botNames.slice(0, bots), laps, seed });
+    const f1 = (this.q('rules') as HTMLSelectElement).value === 'f1';
+    const race = new Race({ track, cars: botNames.slice(0, bots), laps, seed, f1: f1 ? allF1 : baseHeatOnly });
     const drivers = new Map<number, Driver>();
-    for (const car of race.cars) drivers.set(car.id, new SimpleBot());
+    const rng = createRng(seed);
+    for (const car of race.cars) {
+      const bot = new Bot(makeProfile('normal', rng), seed * 13 + car.id);
+      if (f1) race.setStartingTire(car, bot.startingTire());
+      drivers.set(car.id, bot);
+    }
 
     // Play round by round, so we can save the running order after each round.
     const blocks: RoundBlock[] = [];
@@ -186,7 +195,16 @@ function lineClass(e: RaceEvent): string {
     case 'slipstream':
     case 'adrenaline':
       return e.type;
+    case 'blowout':
+    case 'out':
+      return 'spinout';
+    case 'overtake':
+    case 'limp':
+      return 'boost';
     case 'cooldown':
+    case 'wear':
+    case 'tires':
+    case 'skip':
     case 'discard':
     case 'reshuffle':
     case 'lap':

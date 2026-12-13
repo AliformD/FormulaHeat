@@ -30,7 +30,7 @@ export function resultRows(cars: CarState[], colors: Map<number, number>, humans
       spinOuts: c.stats.spinOuts,
       heatPaid: c.stats.heatPaid,
       bestLap: bestLap(c.stats.lapRounds),
-      out: (c as CarState & { out?: boolean }).out,
+      out: c.out,
     }));
 }
 

@@ -17,6 +17,8 @@ export interface RaceSetup {
   bots: number;
   botSkill: BotSkill;
   seed: number;
+  /** Base Heat rules, or the F1 rules on top (tires, pits, ERS, weather, safety car). */
+  rules: 'base' | 'f1';
   /** Starting grid order. */
   grid?: 'random' | 'humans-front' | 'humans-back';
   /** Grand Prix and season mode use this to go on after the race. */
@@ -38,6 +40,7 @@ export function defaultSetup(): RaceSetup {
     botSkill: 'normal',
     seed: newSeed(),
     grid: 'random',
+    rules: 'f1',
   };
 }
 

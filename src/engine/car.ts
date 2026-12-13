@@ -1,4 +1,5 @@
 import type { Card } from './cards';
+import type { Compound, TireState } from './f1';
 
 /**
  * Everything about one car during a race. Like a C# class with public fields.
@@ -24,6 +25,18 @@ export interface CarState {
   played: Card[];
 
   finished: boolean;
+  /** Out of the race (blowout far from the pits, or a crash). */
+  out: boolean;
+  /** Speed of this car's most recent turn (used by soft tire overtakes). */
+  lastSpeed: number;
+  /** Turns this car must sit out (for example after limping into the pits). */
+  skipTurns: number;
+  /** Tires on the car (F1 rules only). */
+  tire: TireState;
+  /** Tire sets still unused, by compound (F1 rules only). */
+  tireSets: Record<Compound, number>;
+  /** How many pit stops this car has made. */
+  pitStops: number;
   /** 1 = winner. 0 = not finished yet. */
   place: number;
 
