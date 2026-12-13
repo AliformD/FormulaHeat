@@ -2,6 +2,7 @@ import 'pixi.js/unsafe-eval'; // Lets PixiJS run on pages with strict security r
 import { Application, Container, Graphics } from 'pixi.js';
 import { theme } from './theme';
 import type { Screen } from './screens/Screen';
+import { updateTweens } from './anim/tween';
 
 /**
  * Owns the PixiJS app, scales the screen to fit the window,
@@ -29,7 +30,10 @@ export class Game {
     this.layout();
 
     // The ticker runs every frame (about 60 times a second).
-    this.app.ticker.add((ticker) => this.current?.update(ticker.deltaMS));
+    this.app.ticker.add((ticker) => {
+      updateTweens(ticker.deltaMS);
+      this.current?.update(ticker.deltaMS);
+    });
   }
 
   show(screen: Screen): void {
@@ -38,7 +42,9 @@ export class Game {
       this.current.destroy({ children: true });
     }
     this.current = screen;
+    screen.game = this;
     this.root.addChild(screen);
+    screen.onShow();
   }
 
   /** Fit the 1600 x 900 design into the window, centered, without stretching. */

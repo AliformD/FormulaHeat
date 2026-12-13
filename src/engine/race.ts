@@ -230,12 +230,12 @@ export class Race {
 
     const from = car.distance;
     const blocked = this.moveCar(car, speed);
-    this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, blocked });
+    this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, lane: car.lane, blocked });
 
     if (turn.hasAdrenaline) {
       turn.speed += this.rules.adrenaline.extraSpaces;
       this.moveCar(car, this.rules.adrenaline.extraSpaces);
-      this.events.push({ type: 'adrenaline', car: car.name, to: car.distance });
+      this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
     }
 
     turn.cooldownLeft = cooldownForGear(this.rules, car.gear) + (turn.hasAdrenaline ? this.rules.adrenaline.extraCooldown : 0);
@@ -272,7 +272,7 @@ export class Race {
     const found = this.flipForSpeed(car);
     turn.speed += found.value;
     this.moveCar(car, found.value);
-    this.events.push({ type: 'boost', car: car.name, flipped: found.flipped, got: found.value, speed: turn.speed, to: car.distance });
+    this.events.push({ type: 'boost', car: car.name, flipped: found.flipped, got: found.value, speed: turn.speed, to: car.distance, lane: car.lane });
   }
 
   /** Ends the react step. */
@@ -299,7 +299,7 @@ export class Race {
       turn.slipstreamed = true;
       if (car.distance > from) {
         car.stats.slipstreams++;
-        this.events.push({ type: 'slipstream', car: car.name, from, to: car.distance });
+        this.events.push({ type: 'slipstream', car: car.name, from, to: car.distance, lane: car.lane });
       }
     }
     turn.step = 'corners';
@@ -463,7 +463,7 @@ export class Race {
     car.gear = 1;
     car.stats.spinOuts++;
     turn.spunOut = true;
-    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance });
+    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance, lane: car.lane });
   }
 
   /** Take the top card of the deck. If the deck is empty, shuffle the discard pile into a new deck first. */

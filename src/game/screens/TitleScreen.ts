@@ -4,6 +4,8 @@ import { createCar } from '../draw/drawCar';
 import { angleDiff, buildClosedPath, pointAt, type ClosedPath, type Point } from '../draw/trackPath';
 import { Button } from '../ui/Button';
 import { RaceLogPage } from '../raceLog/RaceLogPage';
+import { RaceScreen } from './RaceScreen';
+import { defaultSetup } from '../race/raceSetup';
 import { carColors, theme } from '../theme';
 import { Screen } from './Screen';
 
@@ -193,7 +195,7 @@ export class TitleScreen extends Screen {
 
     const comingSoon = (what: string) => () => this.showToast(`${what} is coming in a later build.`);
     const buttons = [
-      new Button({ label: 'Single race', primary: true, onClick: comingSoon('Single race') }),
+      new Button({ label: 'Single race', primary: true, onClick: () => this.game.show(new RaceScreen(defaultSetup())) }),
       new Button({ label: 'Season', onClick: comingSoon('Season mode') }),
       new Button({ label: 'Settings', onClick: comingSoon('Settings') }),
       new Button({ label: 'How to play', onClick: comingSoon('How to play') }),
