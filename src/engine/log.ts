@@ -31,7 +31,12 @@ export type RaceEvent =
   | { type: 'out'; car: string; reason: string }
   | { type: 'overtake'; car: string; to: number; lane: number }
   | { type: 'skip'; car: string; reason: string }
-  | { type: 'tires'; car: string; compound: string };
+  | { type: 'tires'; car: string; compound: string }
+  | { type: 'pitEntry'; car: string; to: number; speed: number }
+  | { type: 'pitLimit'; car: string; speed: number; heatPaid: number }
+  | { type: 'pitStop'; car: string; compound: string; refreshed: boolean; to: number; lane: number }
+  | { type: 'exitBoost'; car: string; spaces: number; to: number; lane: number }
+  | { type: 'penalty'; car: string; reason: string };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -88,5 +93,15 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return `${e.car} misses this turn (${e.reason}).`;
     case 'tires':
       return `${e.car} is on ${e.compound} tires.`;
+    case 'pitEntry':
+      return `${e.car} turns into the pit lane.`;
+    case 'pitLimit':
+      return e.heatPaid > 0 ? `${e.car} enters the pits at speed ${e.speed}: over the pit limit, pays ${e.heatPaid} Heat.` : `${e.car} enters the pits at the speed limit.`;
+    case 'pitStop':
+      return `🔧 ${e.car} pits: new ${e.compound} tires${e.refreshed ? ' and a fresh deck' : ''}. Back out at space ${sp(e.to)}.`;
+    case 'exitBoost':
+      return `${e.car} gets a pit exit boost: +${e.spaces} spaces.`;
+    case 'penalty':
+      return `⚠ ${e.car} gets a penalty: ${e.reason}.`;
   }
 }

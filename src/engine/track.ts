@@ -25,6 +25,8 @@ export interface TrackData {
   corners: Corner[];
   /** The pit lane, if the track has one (used from Phase 8). */
   pit?: { entryAfterSpace: number; exitSpace: number };
+  /** Pit stops every car must make here (leave out to use the rules file). */
+  mandatoryStops?: number;
 }
 
 /** A corner you cross on one move, with where it is in "race distance". */

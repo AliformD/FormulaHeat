@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { Bot, makeProfile } from '../../engine/bot';
-import { allF1, baseHeatOnly, compoundNames, type Compound } from '../../engine/f1';
+import { allF1, baseHeatOnly, compoundColors, compoundNames, type Compound } from '../../engine/f1';
 import { createRng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
 import { describeEvent, type RaceEvent } from '../../engine/log';
@@ -308,12 +308,42 @@ export class RaceScreen extends Screen implements HumanSeat {
   // HumanSeat
   // ---------------------------------------------------------------------
 
-  async planTurn(car: CarState): Promise<{ gear: number; cardIds: number[] }> {
+  async planTurn(car: CarState): Promise<{ gear: number; cardIds: number[]; pit?: boolean }> {
     this.activeCar = car;
     this.applySpeed();
     await this.passTo(car);
     await this.focusOn(car);
     return this.playmat.plan(car);
+  }
+
+  async choosePit(car: CarState): Promise<{ compound: Compound; refreshDeck: boolean }> {
+    await this.passTo(car);
+    await this.playmat.show(car);
+    const race = this.race;
+    const options = (race.isWet(car) ? (['inter', 'wet', 'soft', 'medium', 'hard'] as Compound[]) : (['soft', 'medium', 'hard', 'inter', 'wet'] as Compound[])).filter(
+      (c) => car.tireSets[c] > 0,
+    ).slice(0, 4);
+    let compound = race.bestSetLeft(car);
+    if (options.length > 0) {
+      const label = (c: Compound) => `${compoundNames[c]} (${car.tireSets[c]})`;
+      const answer = await this.playmat.ask(
+        '🔧 Pit stop: pick tires',
+        `Your ${compoundNames[car.tire.compound]} tires are at ${Math.round(car.tire.wear)}%. Number = sets left. Soft gives the biggest pit exit boost.`,
+        options.map(label),
+      );
+      compound = options.find((c) => label(c) === answer) ?? compound;
+    }
+    let refreshDeck = false;
+    if (car.discard.length > 0) {
+      const heat = car.discard.filter((c) => c.kind === 'heat').length;
+      const answer = await this.playmat.ask(
+        'Fresh deck?',
+        `Shuffle your discard pile (${car.discard.length} cards, ${heat} Heat) back into your deck. Heat cards in it come back too.`,
+        ['Shuffle in', 'No thanks'],
+      );
+      refreshDeck = answer === 'Shuffle in';
+    }
+    return { compound, refreshDeck };
   }
 
   async askBoost(car: CarState): Promise<boolean> {
@@ -417,6 +447,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         break;
       case 'limp':
         await view.drive(event.to, event.lane, 400);
+        if (car.pitState === 'inPit') await view.enterPitLane(this.pitSlot(car));
         break;
       case 'out':
         this.bubble(view, 'OUT', 0xff3b30);
@@ -425,6 +456,37 @@ export class RaceScreen extends Screen implements HumanSeat {
         break;
       case 'skip':
         this.bubble(view, 'In the pits', 0xf5c518);
+        break;
+      case 'pitEntry':
+        // (The move itself is shown by the 'move' event that follows.)
+        this.bubble(view, 'Box, box!', 0xf5c518);
+        break;
+      case 'pitLimit':
+        // Made it into the pit lane.
+        if (event.heatPaid > 0) {
+          this.bubble(view, `Pit limit -${event.heatPaid} Heat`, 0xffb21f);
+          sound.play('heat');
+        }
+        await view.enterPitLane(this.pitSlot(car));
+        break;
+      case 'pitStop':
+        this.camera.follow(() => view.position);
+        await view.drivePitLane(event.to, event.lane, async () => {
+          this.bubble(view, `${compoundNames[event.compound as Compound]} tires`, compoundColors[event.compound as Compound]);
+          sound.play('pitGun');
+          await wait(250);
+          sound.play('pitGun');
+          await wait(450);
+          if (event.refreshed) sound.play('shuffle');
+        });
+        this.refreshStandings();
+        break;
+      case 'exitBoost':
+        this.bubble(view, `Pit exit +${event.spaces}`, 0x2ec27e);
+        await this.drive(view, event.to, event.lane);
+        break;
+      case 'penalty':
+        this.bubble(view, 'Penalty!', 0xff3b30);
         break;
       case 'finish':
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
@@ -435,6 +497,12 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   // ---------------------------------------------------------------------
+
+  /** A waiting spot in the pit lane, so cars in the pits don't sit on top of each other. */
+  private pitSlot(car: CarState): number {
+    const others = this.race.cars.filter((c) => c !== car && c.pitState === 'inPit').length;
+    return Math.min(0.45, 0.08 + others * 0.07);
+  }
 
   private async drive(view: CarView, to: number, lane: number): Promise<void> {
     this.camera.follow(() => view.position);
@@ -501,7 +569,8 @@ export class RaceScreen extends Screen implements HumanSeat {
       if (c.out) return `${me}${i + 1}. ${c.name}  OUT`;
       const gap = i === finished.length ? 'Leader' : `-${lead - c.distance}`;
       const tire = race.f1.tires ? ` · ${compoundNames[c.tire.compound][0]}${Math.round(c.tire.wear)}%` : '';
-      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}`;
+      const pit = c.pitState === 'inPit' ? ' · PIT' : race.requiredStops > 0 ? ` · ${c.pitStops}🔧` : '';
+      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}${pit}`;
     });
     this.standings.text = `Lap ${Math.min(race.laps, Math.max(1, ...order.map((c) => race.lapOf(c)), 1))}/${race.laps} · Round ${race.round}\n${rows.join('\n')}`;
   }

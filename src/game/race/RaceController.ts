@@ -1,10 +1,13 @@
 import type { CarState } from '../../engine/car';
 import type { RaceEvent } from '../../engine/log';
+import type { Compound } from '../../engine/f1';
 import type { Driver, Race } from '../../engine/race';
 
 /** A human player's choices. The screen answers these by showing buttons and cards. */
 export interface HumanSeat {
-  planTurn(car: CarState): Promise<{ gear: number; cardIds: number[] }>;
+  planTurn(car: CarState): Promise<{ gear: number; cardIds: number[]; pit?: boolean }>;
+  /** In the pits: pick tires, and whether to shuffle the discard pile back in. */
+  choosePit(car: CarState): Promise<{ compound: Compound; refreshDeck: boolean }>;
   askBoost(car: CarState): Promise<boolean>;
   askSlipstream(car: CarState): Promise<boolean>;
   askDiscard(car: CarState): Promise<number[]>;
@@ -50,18 +53,20 @@ export class RaceController {
 
     // 1. Everyone plans, face down. Bots first (instant), then humans.
     const active = order.filter((car) => race.turnOf(car).step !== 'done');
-    for (const car of active) {
+    // (Cars in the pit lane don't plan: their turn is the pit stop.)
+    const planning = active.filter((car) => race.turnOf(car).step === 'plan');
+    for (const car of planning) {
       const seat = this.seat(car);
       if (seat.kind === 'bot') {
         const plan = seat.driver.planTurn(race, car);
-        race.plan(car, plan.gear, plan.cardIds);
+        race.plan(car, plan.gear, plan.cardIds, plan.pit ?? false);
       }
     }
-    for (const car of active) {
+    for (const car of planning) {
       const seat = this.seat(car);
       if (seat.kind === 'human') {
         const plan = await seat.seat.planTurn(car);
-        race.plan(car, plan.gear, plan.cardIds);
+        race.plan(car, plan.gear, plan.cardIds, plan.pit ?? false);
       }
     }
     // The plan events are face down: skip showing them now. They show on reveal.
@@ -72,6 +77,10 @@ export class RaceController {
       if (!race.isRacing(car)) continue;
       await this.animator.turnStarts(car);
       const seat = this.seat(car);
+      if (race.turnOf(car).step === 'pit') {
+        await this.pitTurn(car, seat);
+        continue;
+      }
       race.reveal(car);
       await this.flush();
       race.cooldown(car);
@@ -101,6 +110,23 @@ export class RaceController {
     race.endRound();
     await this.flush();
     await this.animator.roundEnds();
+  }
+
+  /** The pit turn: tires, maybe a fresh deck, then back out on track. */
+  private async pitTurn(car: CarState, seat: Seat): Promise<void> {
+    const race = this.race;
+    const choice =
+      seat.kind === 'bot'
+        ? (seat.driver.choosePit?.(race, car) ?? { compound: race.bestSetLeft(car), refreshDeck: false })
+        : await seat.seat.choosePit(car);
+    race.pitStop(car, choice.compound, choice.refreshDeck);
+    await this.flush();
+    const discards = seat.kind === 'bot' ? seat.driver.chooseDiscards(race, car) : await seat.seat.askDiscard(car);
+    race.discard(car, discards);
+    await this.flush();
+    race.draw(car);
+    await this.flush();
+    await this.animator.turnEnds(car);
   }
 
   private seat(car: CarState): Seat {

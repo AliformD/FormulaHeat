@@ -35,7 +35,7 @@ export class SetupScreen extends Screen {
         this.setup.laps = n;
         this.refresh();
       }),
-      new Stepper('Human players', [1, 2, 3, 4], 1, (n) => `${n} (hot seat)`, (n) => {
+      new Stepper('Human players', [0, 1, 2, 3, 4], 1, (n) => (n === 0 ? '0 (watch the bots)' : `${n} (hot seat)`), (n) => {
         this.setup.humans = Array.from({ length: n }, (_, i) => `Player ${i + 1}`);
         this.refresh();
       }),

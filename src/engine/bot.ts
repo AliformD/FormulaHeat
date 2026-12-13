@@ -5,7 +5,7 @@ import type { Driver, Race } from './race';
 import { createRng, type Rng } from './random';
 import { cooldownForGear } from './rules';
 import { cornersCrossed, nextCorner } from './track';
-import { cornerWear, type Compound } from './f1';
+import { cornerWear, dryCompounds, type Compound } from './f1';
 
 /**
  * Bots: computer drivers.
@@ -66,6 +66,8 @@ export class Bot implements Driver {
   private readonly rng: Rng;
   /** Extra checks added by later rules. */
   static readonly planChecks: BotPlanCheck[] = [];
+  /** Where each car last left the pits (race distance). */
+  private readonly lastStopAt = new Map<number, number>();
 
   constructor(profile?: BotProfile, seed = 1) {
     this.rng = createRng(seed);
@@ -77,7 +79,7 @@ export class Bot implements Driver {
     return 3.2 - this.profile.aggression * 1.4;
   }
 
-  planTurn(race: Race, car: CarState): { gear: number; cardIds: number[] } {
+  planTurn(race: Race, car: CarState): { gear: number; cardIds: number[]; pit?: boolean } {
     const playable = car.hand.filter(isPlayable);
     const turn = race.turnOf(car);
     const extra = turn.hasAdrenaline ? race.rules.adrenaline.extraSpaces : 0;
@@ -89,7 +91,12 @@ export class Bot implements Driver {
     const spinPenalty = mistake ? 4 : 30;
     const heatWeight = mistake ? this.heatWeight * 0.4 : this.heatWeight;
 
-    let best: { score: number; gear: number; cards: Card[] } | null = null;
+    // Pit stop plans: is our planned stop coming up this lap?
+    const stopAt = race.canPit(car) ? this.plannedStopAt(race, car) : null;
+    const entryAway = stopAt !== null ? stopAt - car.distance : null;
+    const stopSoon = entryAway !== null && entryAway >= 0 && entryAway <= race.track.spaces / 2;
+
+    let best: { score: number; gear: number; cards: Card[]; pit: boolean } | null = null;
     for (const option of race.gearOptions(car)) {
       for (const cards of cardChoices(car.hand, playable, option.gear)) {
         const guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra;
@@ -112,11 +119,84 @@ export class Bot implements Driver {
         score -= cards.reduce((s, c) => s + (c.kind === 'stress' ? 0 : 0.01 * c.value), 0);
         score += this.rng.next() * 0.05;
 
-        if (!best || score > best.score) best = { score, gear: option.gear, cards };
+        if (stopSoon && entryAway !== null && speed > entryAway) score -= 15; // Would drive past the pit entry.
+
+        if (!best || score > best.score) best = { score, gear: option.gear, cards, pit: false };
+
+        // The same cards, but turning into the pits.
+        if (stopSoon && entryAway !== null && speed >= entryAway) {
+          const pitScore = this.pitPlanScore(race, car, option.gear, option.heatCost, speed, entryAway, heatWeight, spinPenalty, heatInHand);
+          if (pitScore > best.score) best = { score: pitScore, gear: option.gear, cards, pit: true };
+        }
       }
     }
     if (!best) throw new Error(`${car.name}'s bot found no legal move.`);
-    return { gear: best.gear, cardIds: best.cards.map((c) => c.id) };
+    return { gear: best.gear, cardIds: best.cards.map((c) => c.id), pit: best.pit };
+  }
+
+  /** Score for driving into the pits this turn with a plan of this speed. */
+  private pitPlanScore(
+    race: Race,
+    car: CarState,
+    gear: number,
+    shiftHeat: number,
+    speed: number,
+    entryAway: number,
+    heatWeight: number,
+    spinPenalty: number,
+    heatInHand: number,
+  ): number {
+    const cornerHeat = race.heatForCorners(car, car.distance, car.distance + entryAway, speed);
+    const limitHeat = Math.max(0, speed - race.f1Config.pits.entrySpeed);
+    const engineLeft = car.engine.length - shiftHeat - cornerHeat;
+    // Going into the pits counts as the move we wanted, plus the pit lane itself.
+    const pitLane = Math.max(0, race.pitExitDistance({ ...car, distance: car.distance + entryAway }) - (car.distance + entryAway));
+    let score = entryAway + pitLane * 0.5 + 6;
+    score -= (shiftHeat + cornerHeat + limitHeat) * heatWeight;
+    if (limitHeat > engineLeft) score -= spinPenalty;
+    score += Math.min(heatInHand, cooldownForGear(race.rules, gear)) * 1.2;
+    return score;
+  }
+
+  /** Corners between two race distances. */
+  private cornersBetween(race: Race, from: number, to: number): number {
+    return cornersCrossed(race.track, from, Math.max(from, to)).length;
+  }
+
+  /**
+   * Wear a bot expects to need for this many corners on this compound.
+   * Bots (like people) often take corners a bit over the printed speed,
+   * so this counts more than the printed-speed wear. Pushers count more.
+   */
+  private wearNeed(race: Race, compound: Compound, corners: number): number {
+    const cfg = race.f1Config;
+    const pace = 2 + this.profile.aggression * 0.8;
+    return corners * cfg.tires[compound].wearRate * cfg.wear.atFactor * pace;
+  }
+
+  /**
+   * In the pits: pick tires for the rest of the race. The softest (fastest)
+   * set that can last to the finish (with a bit spare). Shuffle the discard
+   * pile back in when it holds more good cards than Heat.
+   */
+  choosePit(race: Race, car: CarState): { compound: Compound; refreshDeck: boolean } {
+    const corners = this.cornersBetween(race, race.pitExitDistance(car), race.finishDistance);
+    const stopsLeft = Math.max(0, race.requiredStops - (car.pitStops + 1));
+    const share = corners / (stopsLeft + 1);
+    const room = 100 - race.f1Config.wear.blowoutBelow - 10 + (this.profile.aggression - 0.5) * 20;
+    const wanted: Compound[] = race.isWet(car) ? ['inter', 'wet', 'medium', 'hard', 'soft'] : [...dryCompounds];
+    let compound: Compound | null = null;
+    for (const c of wanted) {
+      if (car.tireSets[c] > 0 && this.wearNeed(race, c, share) <= room) {
+        compound = c;
+        break;
+      }
+    }
+    compound ??= race.bestSetLeft(car);
+    this.lastStopAt.set(car.id, race.pitExitDistance(car));
+    const heat = car.discard.filter((c) => c.kind === 'heat').length;
+    const refreshDeck = car.discard.length >= 4 && heat * 3 <= car.discard.length;
+    return { compound, refreshDeck };
   }
 
   /**
@@ -131,7 +211,7 @@ export class Bot implements Driver {
     }
     const left = car.tire.wear - wear;
     let cost = wear * this.wearWeight(race, car);
-    if (!mistake && left < cfg.wear.blowoutBelow + 1) {
+    if (!mistake && left < cfg.wear.blowoutBelow + 2 * cfg.tires[car.tire.compound].wearRate) {
       const away = race.spacesToPitEntry(car);
       const canLimp = away !== null && away - speed <= cfg.wear.limpInSpaces && away - speed >= 0;
       cost += canLimp ? 6 : 40;
@@ -149,7 +229,7 @@ export class Bot implements Driver {
     const base = 0.22 - this.profile.aggression * 0.12;
     const cfg = race.f1Config;
     const cornersLeft = this.cornersUntilStop(race, car);
-    const need = cornersLeft * cfg.tires[car.tire.compound].wearRate * cfg.wear.atFactor;
+    const need = this.wearNeed(race, car.tire.compound, cornersLeft) / 2;
     const ratio = need / Math.max(1, car.tire.wear - cfg.wear.blowoutBelow);
     return base * (1 + 10 * Math.max(0, ratio - 0.5));
   }
@@ -160,9 +240,43 @@ export class Bot implements Driver {
     return cornersCrossed(race.track, car.distance, Math.max(car.distance, end)).length;
   }
 
-  /** Race distance where this bot plans to pit next (null = no stop planned). Pit rules fill this in. */
-  plannedStopAt(_race: Race, _car: CarState): number | null {
-    return null;
+  /**
+   * Race distance of the pit entry where this bot plans to stop next
+   * (null = no stop planned).
+   * - Stops the rules make you take are spread out over the race: soft
+   *   tires stop earlier, hard tires later.
+   * - After that, it stops again only if the tires won't last to the finish.
+   * - It always stops early if the tires won't make it to the planned stop.
+   */
+  plannedStopAt(race: Race, car: CarState): number | null {
+    if (!race.f1.pits || !race.track.pit || !race.canPit(car)) return null;
+    const away = race.spacesToPitEntry(car);
+    if (away === null) return null;
+    const n = race.track.spaces;
+    const finish = race.finishDistance;
+    const nextEntry = car.distance + away;
+    if (nextEntry >= finish) return null;
+    const room = car.tire.wear - race.f1Config.wear.blowoutBelow - 4;
+    const lastsTo = (d: number) => this.wearNeed(race, car.tire.compound, this.cornersBetween(race, car.distance, d)) <= room;
+
+    let target: number | null = null;
+    const stopsLeft = race.requiredStops - car.pitStops;
+    if (stopsLeft > 0) {
+      const lean = car.tire.compound === 'soft' ? 0.8 : car.tire.compound === 'hard' ? 1.15 : 1;
+      const start = car.pitStops === 0 ? 0 : (this.lastStopAt.get(car.id) ?? 0);
+      const per = (finish - start) / (stopsLeft + 1);
+      target = Math.min(finish - 2, start + per * lean);
+    } else if (!lastsTo(finish)) {
+      target = car.distance;
+    }
+    if (target === null) return null;
+
+    // The pit entry closest to the target that we can still reach.
+    let entry = nextEntry;
+    while (entry + n < finish && Math.abs(entry + n - target) < Math.abs(entry - target)) entry += n;
+    // Don't wear the tires out on the way there.
+    while (entry > nextEntry && !lastsTo(entry)) entry -= n;
+    return entry;
   }
 
   /** The tire this bot starts the race on. Pushers like softs, careful bots like hards. */
@@ -194,6 +308,7 @@ export class Bot implements Driver {
     const reach = car.distance + 4 + race.rules.slipstreamSpaces;
     const owed = race.heatForCorners(car, turn.startDistance, reach, worstSpeed);
     const keep = this.profile.aggression > 0.7 ? 1 : 2;
+    if (this.wouldMissStop(race, car, 4)) return false;
     if (car.engine.length - cost < Math.max(keep, owed)) return false;
     if (race.f1.tires) {
       // Extra tire wear from going faster through corners crossed (or close).
@@ -207,9 +322,17 @@ export class Bot implements Driver {
     return true;
   }
 
+  /** Would moving `extra` more spaces take us past our planned pit stop? */
+  private wouldMissStop(race: Race, car: CarState, extra: number): boolean {
+    if (race.turnOf(car).pitting) return false;
+    const stopAt = this.plannedStopAt(race, car);
+    return stopAt !== null && car.distance <= stopAt && car.distance + extra > stopAt;
+  }
+
   wantsSlipstream(race: Race, car: CarState): boolean {
     // Only take it if it doesn't add any Heat to pay.
     const turn = race.turnOf(car);
+    if (this.wouldMissStop(race, car, race.rules.slipstreamSpaces)) return false;
     const without = race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
     const withIt = race.heatForCorners(car, turn.startDistance, car.distance + race.rules.slipstreamSpaces, turn.speed);
     return withIt <= without;

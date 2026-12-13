@@ -36,6 +36,8 @@ export interface MovePreview {
   to: number;
   heat: number;
   spinOut: boolean;
+  /** Spaces to the pit entry (when pitting). */
+  pitAway?: number;
 }
 
 /**
@@ -57,6 +59,8 @@ export class Playmat extends Container {
   private mode: 'idle' | 'plan' | 'discard' = 'idle';
   private selected: number[] = [];
   private pickedGear = 1;
+  /** The pit toggle while planning: null = can't pit this turn. */
+  private pitOn: boolean | null = null;
   /** Called while planning, so the screen can show where you'd end up. */
   onPreview: ((car: CarState, preview: MovePreview | null) => void) | null = null;
 
@@ -208,7 +212,7 @@ export class Playmat extends Container {
   // ---------------------------------------------------------------------
 
   /** Let the player pick a gear and cards. Resolves when they press Go. */
-  async plan(car: CarState): Promise<{ gear: number; cardIds: number[] }> {
+  async plan(car: CarState): Promise<{ gear: number; cardIds: number[]; pit: boolean }> {
     await this.show(car);
     this.mode = 'plan';
     this.selected = [];
@@ -216,10 +220,32 @@ export class Playmat extends Container {
     this.pickedGear = options.some((o) => o.gear === car.gear) ? car.gear : options[0].gear;
     this.shifter.setAllowed(options.map((o) => o.gear), new Map(options.map((o) => [o.gear, o.heatCost])));
     await this.shifter.moveTo(this.pickedGear);
+    // Pitting is offered when the pit entry is close (within reach of a big move).
+    const away = this.race.spacesToPitEntry(car);
+    this.pitOn = this.race.canPit(car) && away !== null && away <= 20 ? false : null;
     this.updatePlanText();
     await new Promise<void>((resolve) => {
-      this.setButtons([{ label: 'Go!', primary: true, onClick: () => this.selected.length === this.pickedGear && resolve() }]);
+      const buttons = () => {
+        const list: { label: string; primary?: boolean; onClick: () => void }[] = [
+          { label: 'Go!', primary: true, onClick: () => this.selected.length === this.pickedGear && resolve() },
+        ];
+        if (this.pitOn !== null) {
+          list.push({
+            label: this.pitOn ? 'Pit: YES' : 'Pit: no',
+            primary: this.pitOn,
+            onClick: () => {
+              this.pitOn = !this.pitOn;
+              buttons();
+              this.updatePlanText();
+            },
+          });
+        }
+        this.setButtons(list);
+      };
+      buttons();
     });
+    const pit = (this.pitOn as boolean | null) === true;
+    this.pitOn = null;
     this.mode = 'idle';
     this.shifter.setAllowed([], new Map());
     const cardIds = [...this.selected];
@@ -228,7 +254,7 @@ export class Playmat extends Container {
     this.promptText.text = '';
     this.previewText.text = '';
     this.setButtons([]);
-    return { gear: this.pickedGear, cardIds };
+    return { gear: this.pickedGear, cardIds, pit };
   }
 
   /** Let the player pick cards to throw away. Resolves when they press Done. */
@@ -318,6 +344,10 @@ export class Playmat extends Container {
     const preview = this.previewOf(car, cards, option?.heatCost ?? 0);
     const lines: string[] = [];
     if (option?.heatCost) lines.push(`Shifting 2 gears costs ${option.heatCost} Heat.`);
+    if (this.pitOn) {
+      const limit = this.race.f1Config.pits.entrySpeed;
+      lines.push(`🔧 Pitting: you stop at the pit entry (${preview.pitAway} spaces away). Pit limit ${limit}: each speed point over costs 1 Heat.`);
+    }
     if (cards.length > 0) {
       lines.push(`Speed ${preview.speed}${preview.stress ? ` + ${preview.stress} Stress (unknown)` : ''}${this.race.turnOf(car).hasAdrenaline ? ' + 1 adrenaline' : ''}`);
       lines.push(`You'd reach about space ${((preview.to % this.race.track.spaces) + this.race.track.spaces) % this.race.track.spaces}.`);
@@ -337,11 +367,15 @@ export class Playmat extends Container {
     const extra = this.race.turnOf(car).hasAdrenaline ? this.race.rules.adrenaline.extraSpaces : 0;
     const speed = cards.reduce((s, c) => s + (c.kind === 'stress' || c.kind === 'heat' ? 0 : c.value), 0) + extra;
     const stress = cards.filter((c) => c.kind === 'stress').length;
-    const to = car.distance + speed;
+    let to = car.distance + speed;
+    const pitAway = this.pitOn ? (this.race.spacesToPitEntry(car) ?? undefined) : undefined;
+    const reachesPit = pitAway !== undefined && speed + stress >= pitAway;
+    if (reachesPit) to = car.distance + pitAway;
     const crossed = cornersCrossed(this.race.track, car.distance, to);
-    const heat = this.race.heatForCorners(car, car.distance, to, speed);
+    let heat = this.race.heatForCorners(car, car.distance, to, speed);
+    if (reachesPit) heat += Math.max(0, speed - this.race.f1Config.pits.entrySpeed);
     const corners = crossed.map((x) => ({ printed: x.corner.speed, limit: this.race.cornerLimit(car, x.corner) }));
-    return { speed, stress, to, heat, corners, spinOut: heat > car.engine.length - shiftHeat };
+    return { speed, stress, to, heat, corners, spinOut: heat > car.engine.length - shiftHeat, pitAway };
   }
 
   /** Every card of the car, with the pile it is in and its place in that pile. */

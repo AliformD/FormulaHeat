@@ -1,5 +1,7 @@
 import { Game } from './game/Game';
 import { TitleScreen } from './game/screens/TitleScreen';
+import { RaceScreen } from './game/screens/RaceScreen';
+import { allTracks, defaultSetup } from './game/race/raceSetup';
 import { theme } from './game/theme';
 import { sound } from './game/audio/sound';
 
@@ -29,7 +31,18 @@ async function main(): Promise<void> {
 
   const game = new Game();
   await game.start(host);
-  game.show(new TitleScreen());
+  // Test hook: add ?watch to the page address to jump straight into a bots-only race.
+  const params = new URLSearchParams(location.search);
+  if (params.has('watch')) {
+    const setup = defaultSetup();
+    setup.humans = [];
+    setup.bots = Number(params.get('bots') ?? 7);
+    setup.laps = Number(params.get('laps') ?? 2);
+    setup.track = allTracks[Number(params.get('track') ?? 0)] ?? allTracks[0];
+    game.show(new RaceScreen(setup));
+  } else {
+    game.show(new TitleScreen());
+  }
 
   document.getElementById('loading')?.remove();
 }

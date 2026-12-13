@@ -48,7 +48,8 @@ export class CarStatus extends Container {
       const dz = 30 + (w * race.f1Config.wear.dangerZone) / 100;
       g.rect(dz, 17, 2, 14).fill(0xffffff);
       const sets = (['soft', 'medium', 'hard', 'inter', 'wet'] as const).map((c) => `${compoundNames[c][0]}${car.tireSets[c]}`).join(' ');
-      this.setsText.text = `Sets left: ${sets}`;
+      const stops = race.requiredStops > 0 ? ` · Stops ${car.pitStops}/${race.requiredStops}` : '';
+      this.setsText.text = `Sets: ${sets}${stops}`;
     } else {
       this.tireText.text = '';
       this.setsText.text = '';
