@@ -38,7 +38,9 @@ export type RaceEvent =
   | { type: 'exitBoost'; car: string; spaces: number; to: number; lane: number }
   | { type: 'penalty'; car: string; reason: string }
   | { type: 'ers'; car: string; spent: number; spaces: number; from: number; to: number; lane: number; battery: number }
-  | { type: 'ersCharge'; car: string; amount: number; battery: number };
+  | { type: 'ersCharge'; car: string; amount: number; battery: number }
+  | { type: 'weather'; sector: number | null; state: string }
+  | { type: 'raceStopped'; reason: string };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -107,6 +109,10 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return `⚡ ${e.car} deploys ERS: ${e.spent} battery for +${e.spaces} spaces (${e.battery} left).`;
     case 'ersCharge':
       return `🔋 ${e.car} charges the battery +${e.amount} (now ${e.battery}).`;
+    case 'weather':
+      return `${e.state === 'dry' ? '☀' : e.state === 'snow' ? '❄' : '🌧'} ${e.sector === null ? 'The whole track' : `Sector ${e.sector + 1}`}: ${e.state === 'light' ? 'light rain' : e.state === 'heavy' ? 'heavy rain' : e.state === 'dry' ? 'drying out' : 'snow'}.`;
+    case 'raceStopped':
+      return `🚩 Race stopped: ${e.reason}. The order now is the result.`;
     case 'penalty':
       return `⚠ ${e.car} gets a penalty: ${e.reason}.`;
   }

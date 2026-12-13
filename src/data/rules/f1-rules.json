@@ -39,7 +39,9 @@
   "weather": {
     "lightRainPenalty": 2,
     "heavyRainPenalty": 3,
-    "forecastLaps": 2
+    "forecastLaps": 2,
+    "_rainTireCancel": "How much of the rain penalty each rain tire cancels (light rain = 2, heavy = 3).",
+    "rainTireCancel": { "inter": 2, "wet": 3 }
   },
   "safetyCar": {
     "vscBelowSpeed": 8,

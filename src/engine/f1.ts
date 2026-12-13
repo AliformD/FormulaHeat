@@ -44,7 +44,7 @@ export interface F1Config {
     spendOther: { cost: number; spaces: number };
     spendsPerTurn: number;
   };
-  weather: { lightRainPenalty: number; heavyRainPenalty: number; forecastLaps: number };
+  weather: { lightRainPenalty: number; heavyRainPenalty: number; forecastLaps: number; rainTireCancel: { inter: number; wet: number } };
   safetyCar: {
     vscBelowSpeed: number;
     redFlagFromSpeed: number;

@@ -5,6 +5,7 @@ import alpine from '../../data/tracks/alpine-ring.json';
 import coastline from '../../data/tracks/coastline.json';
 import type { BotSkill } from '../../engine/bot';
 import type { TrackFile } from '../../engine/trackFile';
+import type { WeatherMode } from '../../engine/weather';
 import type { Game } from '../Game';
 import type { ResultRow } from '../screens/ResultsScreen';
 
@@ -19,6 +20,8 @@ export interface RaceSetup {
   seed: number;
   /** Base Heat rules, or the F1 rules on top (tires, pits, ERS, weather, safety car). */
   rules: 'base' | 'f1';
+  /** Weather kind (F1 rules only). */
+  weather?: WeatherMode;
   /** Starting grid order. */
   grid?: 'random' | 'humans-front' | 'humans-back';
   /** Grand Prix and season mode use this to go on after the race. */
@@ -41,6 +44,7 @@ export function defaultSetup(): RaceSetup {
     seed: newSeed(),
     grid: 'random',
     rules: 'f1',
+    weather: 'changeable',
   };
 }
 

@@ -11,6 +11,8 @@ import { botSpeedFactor, saveSettings, settings, type BotSpeed } from '../settin
 import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
+import { RainOverlay } from '../race/RainOverlay';
+import { SECTORS, weatherIcons } from '../../engine/weather';
 import { CarView } from '../race/CarView';
 import { RaceController, type HumanSeat, type Seat } from '../race/RaceController';
 import type { RaceSetup } from '../race/raceSetup';
@@ -35,6 +37,9 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly cars = new Map<number, CarView>();
   private readonly standings: Text;
   private readonly feed: Text;
+  private readonly rain = new RainOverlay(theme.designWidth, PLAYMAT_TOP);
+  private readonly weatherText: Text;
+  private readonly weatherPanel = new Graphics();
   private readonly ghost = new Graphics();
   private feedLines: string[] = [];
   private rowHeight = 24;
@@ -72,6 +77,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       laps: setup.laps,
       seed: setup.seed,
       f1: setup.rules === 'f1' ? allF1 : baseHeatOnly,
+      weather: setup.rules === 'f1' ? (setup.weather ?? 'dry') : 'dry',
     });
 
     const seats = new Map<number, Seat>();
@@ -96,6 +102,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.camera.world.addChild(this.track);
     this.track.overlayLayer.addChild(this.ghost);
     this.addChild(this.camera);
+    this.addChild(this.rain);
 
     // Standings (top left) and a log of what just happened (top right).
     const hud = new Graphics();
@@ -111,6 +118,9 @@ export class RaceScreen extends Screen implements HumanSeat {
     });
     this.feed.position.set(theme.designWidth - 438, 22);
     this.addChild(this.standings, this.feed);
+    this.weatherText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 16, fontWeight: '600', fill: theme.colors.text, lineHeight: 22 } });
+    this.weatherText.position.set(396, 64);
+    this.addChild(this.weatherPanel, this.weatherText);
 
     const quit = new Button({ label: 'Quit', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.quit() });
     quit.position.set(theme.designWidth - 452 - 92, 14);
@@ -194,6 +204,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   destroy(options?: Parameters<Container['destroy']>[0]): void {
+    sound.stopRain();
     window.removeEventListener('keydown', this.keyHandler);
     animationSettings.paused = false;
     animationSettings.speed = settings.animationSpeed;
@@ -247,15 +258,18 @@ export class RaceScreen extends Screen implements HumanSeat {
     for (const car of this.race.cars) {
       const seat = this.seats.get(car.id)!;
       if (seat.kind === 'bot') {
-        this.race.setStartingTire(car, (seat.driver as Bot).startingTire());
+        this.race.setStartingTire(car, (seat.driver as Bot).startingTire(this.race));
         continue;
       }
       await this.passTo(car);
       await this.playmat.show(car, false);
-      const options: Compound[] = ['soft', 'medium', 'hard'];
+      const wet = !!this.race.weather && this.race.weather.wetSectors(1) > 0;
+      const options: Compound[] = this.race.weather ? (wet ? ['inter', 'wet', 'medium', 'soft'] : ['soft', 'medium', 'hard', 'inter']) : ['soft', 'medium', 'hard'];
       const answer = await this.playmat.ask(
         'Pick your starting tires',
-        'Soft: +4 in corners, wears fast, can overtake. Medium: +2. Hard: +1, lasts longest.',
+        wet
+          ? 'It is raining! Intermediate: cancels light rain. Wet: cancels heavy rain. Dry tires lose their bonus in the rain.'
+          : 'Soft: +4 in corners, wears fast, can overtake. Medium: +2. Hard: +1, lasts longest.' + (this.race.weather ? ' Check the forecast (top).' : ''),
         options.map((c) => compoundNames[c]),
       );
       this.race.setStartingTire(car, options.find((c) => compoundNames[c] === answer)!);
@@ -292,6 +306,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   update(): void {
     this.camera.update();
+    this.rain.update();
   }
 
   private async runRace(): Promise<void> {
@@ -408,6 +423,17 @@ export class RaceScreen extends Screen implements HumanSeat {
       this.feedLines.push(line);
       this.feedLines = this.feedLines.slice(-7);
       this.feed.text = this.feedLines.join('\n');
+    }
+    if (event.type === 'weather') {
+      if (event.state === 'heavy') sound.play('thunder');
+      this.refreshWeather();
+      await wait(250);
+      return;
+    }
+    if (event.type === 'raceStopped') {
+      this.refreshWeather();
+      await this.banner('RACE STOPPED', event.reason === 'snow' ? 'Snow on the track. The order now is the result.' : event.reason);
+      return;
     }
     const view = car ? this.cars.get(car.id) : undefined;
     const mine = car && this.playmat.shownCar === car;
@@ -538,6 +564,46 @@ export class RaceScreen extends Screen implements HumanSeat {
     if (!this.camera.manual) await this.camera.lookAt(view.x, view.y, Math.max(this.camera.fitZoom(), 0.9), true, 450);
   }
 
+  /** A big message across the race view for a moment. */
+  private async banner(title: string, detail: string): Promise<void> {
+    const box = new Container();
+    box.addChild(new Graphics().roundRect(-420, -80, 840, 160, 22).fill({ color: 0x0b0e12, alpha: 0.92 }).stroke({ width: 4, color: 0xff3b30 }));
+    const t = new Text({ text: title, style: { fontFamily: theme.font, fontSize: 56, fontWeight: '900', fill: 0xff3b30 } });
+    t.anchor.set(0.5);
+    t.y = -24;
+    const d = new Text({ text: detail, style: { fontFamily: theme.font, fontSize: 22, fill: theme.colors.text } });
+    d.anchor.set(0.5);
+    d.y = 40;
+    box.addChild(t, d);
+    box.position.set(theme.designWidth / 2, PLAYMAT_TOP / 2);
+    this.addChild(box);
+    sound.play('siren');
+    await wait(2600);
+    box.destroy({ children: true });
+  }
+
+  /** Weather on the track, the rain overlay, the rain sound and the forecast panel. */
+  private refreshWeather(): void {
+    const w = this.race.weather;
+    if (!w) return;
+    const round = Math.max(1, this.race.round);
+    for (let s = 0; s < SECTORS; s++) this.track.setSectorWeather(s, SECTORS, w.at(round, s));
+    const now = Array.from({ length: SECTORS }, (_, s) => `S${s + 1} ${weatherIcons[w.at(round, s)]}`).join('   ');
+    const roundsPerLap = Math.max(4, Math.round(this.race.track.spaces / 7));
+    const ahead = this.race.f1Config.weather.forecastLaps * roundsPerLap;
+    const items = w.forecast(round, ahead).slice(0, 3);
+    const fc = items.length === 0 ? 'no change expected' : items.map((i) => `${weatherIcons[i.state]} ${i.sector === null ? 'all' : `S${i.sector + 1}`} in ${i.inRounds}`).join(' · ');
+    this.weatherText.text = `Weather  ${now}\nForecast: ${fc} (rounds)`;
+    this.weatherPanel.clear().roundRect(384, 58, Math.max(300, this.weatherText.width + 24), 54, 10).fill({ color: theme.colors.panel, alpha: 0.82 });
+    // Rain where the camera is looking: the active car's sector.
+    const focus = this.activeCar ?? this.race.raceOrder()[0];
+    const state = focus ? w.atDistance(round, focus.distance) : 'dry';
+    const strength = state === 'heavy' ? 1 : state === 'light' ? 0.45 : state === 'snow' ? 1 : 0;
+    this.rain.set(strength, state === 'snow');
+    if (state === 'light' || state === 'heavy') sound.rain(strength);
+    else sound.stopRain();
+  }
+
   /** Blue sparks behind a car using ERS. */
   private ersTrail(view: CarView): void {
     for (let i = 0; i < 14; i++) {
@@ -598,6 +664,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   private refreshStandings(): void {
     const race = this.race;
+    this.refreshWeather();
     const finished = race.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
     const order = race.raceOrder();
     const lead = order[0]?.distance ?? 0;
