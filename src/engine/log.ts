@@ -40,7 +40,12 @@ export type RaceEvent =
   | { type: 'ers'; car: string; spent: number; spaces: number; from: number; to: number; lane: number; battery: number }
   | { type: 'ersCharge'; car: string; amount: number; battery: number }
   | { type: 'weather'; sector: number | null; state: string }
-  | { type: 'raceStopped'; reason: string };
+  | { type: 'raceStopped'; reason: string }
+  | { type: 'crash'; car: string; speed: number; limit: number }
+  | { type: 'incident'; kind: 'vsc' | 'sc' | 'red'; rounds: number; speed: number }
+  | { type: 'bunch'; moves: { car: string; to: number; lane: number }[] }
+  | { type: 'greenFlag' }
+  | { type: 'redFlag' };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -113,6 +118,20 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return `${e.state === 'dry' ? '☀' : e.state === 'snow' ? '❄' : '🌧'} ${e.sector === null ? 'The whole track' : `Sector ${e.sector + 1}`}: ${e.state === 'light' ? 'light rain' : e.state === 'heavy' ? 'heavy rain' : e.state === 'dry' ? 'drying out' : 'snow'}.`;
     case 'raceStopped':
       return `🚩 Race stopped: ${e.reason}. The order now is the result.`;
+    case 'crash':
+      return `💥 ${e.car} crashes at speed ${e.speed} (limit ${e.limit}) and is out!`;
+    case 'incident':
+      return e.kind === 'vsc'
+        ? `🟨 Virtual safety car for ${e.rounds} rounds: everyone max speed 4.`
+        : e.kind === 'sc'
+          ? `🚨 Safety car for ${e.rounds} rounds: the field bunches up, max speed 5.`
+          : '🟥 Red flag! The race stops and restarts with everyone lined up.';
+    case 'bunch':
+      return '';
+    case 'redFlag':
+      return '🟥 Red flag restart: everyone lines up, gear 1, engines cooled, fresh tires.';
+    case 'greenFlag':
+      return '🟩 Green flag: racing again!';
     case 'penalty':
       return `⚠ ${e.car} gets a penalty: ${e.reason}.`;
   }

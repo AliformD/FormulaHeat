@@ -46,6 +46,8 @@ export interface F1Config {
   };
   weather: { lightRainPenalty: number; heavyRainPenalty: number; forecastLaps: number; rainTireCancel: { inter: number; wet: number } };
   safetyCar: {
+    crashOverLimit: number;
+    safetyCarPitExtraSpaces: number;
     vscBelowSpeed: number;
     redFlagFromSpeed: number;
     vscRounds: number;

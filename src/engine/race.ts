@@ -261,6 +261,7 @@ export class Race {
       }
     }
 
+    this.startNeutralRound();
     const order = this.raceOrder();
     const backCount = this.cars.length >= 5 ? this.rules.adrenaline.lastCars5OrMore : this.rules.adrenaline.lastCarsUnder5Cars;
     const atTheBack = order.length > 1 ? new Set(order.slice(-backCount)) : new Set<CarState>();
@@ -277,6 +278,7 @@ export class Race {
         boostsUsed: 0,
         slipstreamed: false,
         ersUsed: false,
+        capLeft: null,
         spunOut: false,
         pitting: false,
         enteredPit: false,
@@ -329,6 +331,11 @@ export class Race {
         speed += card.value;
       }
     }
+    const cap = this.speedCap();
+    if (cap !== null) {
+      speed = Math.min(speed, cap);
+      turn.capLeft = cap;
+    }
     turn.speed = speed;
     car.lastSpeed = speed;
 
@@ -345,6 +352,7 @@ export class Race {
 
     if (turn.hasAdrenaline) {
       turn.speed += this.rules.adrenaline.extraSpaces;
+      if (turn.capLeft !== null) turn.speed = Math.min(turn.speed, this.speedCap() ?? turn.speed);
       car.lastSpeed = turn.speed;
       this.moveCar(car, this.rules.adrenaline.extraSpaces);
       this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
@@ -383,6 +391,7 @@ export class Race {
     car.stats.boosts++;
     const found = this.flipForSpeed(car);
     turn.speed += found.value;
+    if (turn.capLeft !== null) turn.speed = Math.min(turn.speed, this.speedCap() ?? turn.speed);
     car.lastSpeed = turn.speed;
     this.moveCar(car, found.value);
     this.events.push({ type: 'boost', car: car.name, flipped: found.flipped, got: found.value, speed: turn.speed, to: car.distance, lane: car.lane });
@@ -523,6 +532,7 @@ export class Race {
       const turn = this.turns.get(car.id);
       if (turn && turn.step !== 'done') throw new Error(`${car.name} hasn't finished their turn.`);
     }
+    if (this.neutral && this.neutral.started) this.neutral.roundsLeft--;
     const finishers = [...this.crossedThisRound].sort((a, b) => b.distance - a.distance || a.lane - b.lane);
     for (const car of finishers) {
       car.finished = true;
@@ -648,6 +658,7 @@ export class Race {
     }
     car.out = true;
     this.events.push({ type: 'out', car: car.name, reason: 'blowout' });
+    this.incident(speed);
   }
 
   /** Limp to the pit entry. The next turn is spent in the pits (a pit stop). */
@@ -745,8 +756,112 @@ export class Race {
     turn.step = 'discard';
   }
 
-  /** Extra spaces out of the pits (the safety car rules use this). */
-  protected pitExitExtra?: (car: CarState) => number;
+  /** Extra spaces out of the pits: pitting under the safety car loses less time. */
+  protected pitExitExtra = (_car: CarState): number => (this.neutral?.kind === 'sc' && this.neutral.started ? this.f1Config.safetyCar.safetyCarPitExtraSpaces : 0);
+
+  // ---------------------------------------------------------------------
+  // Crashes and the safety car (F1 rules)
+  // ---------------------------------------------------------------------
+
+  /**
+   * The VSC or safety car, if one is out (or coming out next round).
+   * - started: false while waiting for the next round to begin.
+   */
+  neutral: { kind: 'vsc' | 'sc'; roundsLeft: number; started: boolean } | null = null;
+  /** A red flag is waiting to happen at the start of the next round. */
+  private redFlagPending = false;
+
+  /** Max speed this turn (VSC / safety car), or null. */
+  speedCap(): number | null {
+    if (!this.neutral?.started) return null;
+    const cfg = this.f1Config.safetyCar;
+    return this.neutral.kind === 'vsc' ? cfg.vscMaxSpeed : cfg.safetyCarMaxSpeed;
+  }
+
+  /** A crash or blowout. Its speed decides what happens next. */
+  private incident(speed: number): void {
+    if (!this.f1.safetyCar) return;
+    const cfg = this.f1Config.safetyCar;
+    if (speed >= cfg.redFlagFromSpeed) {
+      this.redFlagPending = true;
+      this.events.push({ type: 'incident', kind: 'red', rounds: 0, speed });
+      return;
+    }
+    const kind = speed < cfg.vscBelowSpeed ? 'vsc' : 'sc';
+    const rounds = kind === 'vsc' ? cfg.vscRounds : cfg.safetyCarRounds;
+    // A safety car beats a VSC. The same kind again: it stays out longer.
+    if (this.neutral && (this.neutral.kind === 'sc' || kind === 'vsc')) {
+      this.neutral.roundsLeft = Math.max(this.neutral.roundsLeft, rounds);
+      if (this.neutral.kind === 'vsc' && kind === 'sc') this.neutral.kind = 'sc';
+      return;
+    }
+    this.neutral = { kind, roundsLeft: rounds, started: false };
+    this.events.push({ type: 'incident', kind, rounds, speed });
+  }
+
+  /** At the start of a round: red flag restart, bring out the safety car, or wave the green flag. */
+  private startNeutralRound(): void {
+    if (this.redFlagPending) {
+      this.redFlagPending = false;
+      this.neutral = null;
+      this.redFlagRestart();
+      return;
+    }
+    if (!this.neutral) return;
+    if (!this.neutral.started) {
+      this.neutral.started = true;
+      if (this.neutral.kind === 'sc') this.bunchUp();
+      return;
+    }
+    if (this.neutral.roundsLeft <= 0) {
+      this.neutral = null;
+      this.events.push({ type: 'greenFlag' });
+    }
+  }
+
+  /**
+   * Close up the gaps: every car moves up to just behind the car in front
+   * (two cars per space), keeping the order. Nobody moves backwards.
+   */
+  private bunchUp(gapPerRow = 1): void {
+    const order = this.raceOrder().filter((c) => c.pitState === 'none');
+    if (order.length === 0) return;
+    const moves: { car: string; to: number; lane: number }[] = [];
+    const lead = order[0].distance;
+    order.forEach((car, i) => {
+      const target = lead - Math.floor(i / 2) * gapPerRow;
+      const lane = i % 2;
+      if (target > car.distance || (target === car.distance && car.lane !== lane)) {
+        // Don't jump over the finish line (that would finish the race).
+        const d = Math.min(target, this.finishDistance - 1 - Math.floor(i / 2));
+        if (d >= car.distance) {
+          car.distance = d;
+          car.lane = lane;
+          moves.push({ car: car.name, to: d, lane });
+        }
+      }
+    });
+    if (moves.length > 0) this.events.push({ type: 'bunch', moves });
+  }
+
+  /**
+   * Red flag: everyone lines up in order (like a grid), shifts to gear 1,
+   * cools the engine (Heat in hand goes back to the engine) and gets a
+   * fresh set of the same tires. Then the race goes on.
+   */
+  private redFlagRestart(): void {
+    this.events.push({ type: 'redFlag' });
+    this.bunchUp();
+    for (const car of this.raceOrder()) {
+      car.gear = 1;
+      const heat = car.hand.filter((c) => c.kind === 'heat');
+      car.hand = car.hand.filter((c) => c.kind !== 'heat');
+      car.engine.push(...heat);
+      this.drawUpTo(car, this.rules.handSize);
+      if (this.f1.tires) car.tire = { compound: car.tire.compound, wear: 100 };
+    }
+    this.events.push({ type: 'greenFlag' });
+  }
 
   /** The tire set a crew grabs when there's no time to choose: the hardest dry set left. */
   bestSetLeft(car: CarState): Compound {
@@ -775,8 +890,14 @@ export class Race {
    */
   private moveCar(car: CarState, spaces: number): boolean {
     if (car.pitState !== 'none') return false; // In the pit lane: no more moving this turn.
-    const target = car.distance + spaces;
     const turn = this.turns.get(car.id);
+    if (turn && turn.capLeft !== null) {
+      // VSC / safety car: no more than the speed limit in total this turn.
+      spaces = Math.min(spaces, turn.capLeft);
+      turn.capLeft -= spaces;
+      if (spaces <= 0) return false;
+    }
+    const target = car.distance + spaces;
     if (turn?.pitting) {
       const away = this.spacesToPitEntry(car);
       if (away !== null && away <= spaces) {
@@ -828,6 +949,17 @@ export class Race {
   /** Spin out: back to the space before the corner, gear 1, Stress cards into your hand. */
   private spinOut(car: CarState, lineAt: number, limit: number, speed: number): void {
     const turn = this.turnOf(car);
+    if (this.f1.safetyCar && speed - limit >= this.f1Config.safetyCar.crashOverLimit) {
+      // Way too fast: a crash. Out of the race, and the safety car may come out.
+      car.distance = Math.max(car.distance - 1, lineAt);
+      car.out = true;
+      car.stats.spinOuts++;
+      turn.spunOut = true;
+      this.events.push({ type: 'crash', car: car.name, speed, limit });
+      this.events.push({ type: 'out', car: car.name, reason: 'crash' });
+      this.incident(speed);
+      return;
+    }
     // Find a free spot, starting at the space just before the corner line.
     let d = lineAt;
     let placed = false;

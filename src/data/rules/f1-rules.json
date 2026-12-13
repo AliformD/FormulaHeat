@@ -44,8 +44,11 @@
     "rainTireCancel": { "inter": 2, "wet": 3 }
   },
   "safetyCar": {
-    "vscBelowSpeed": 8,
-    "redFlagFromSpeed": 14,
+    "_about": "A spin out this many points (or more) over the corner limit is a crash: the car is out. Crashes and blowouts bring out the VSC (slow), the safety car (bunches the field up) or a red flag (stop and restart), decided by the speed of the crash.",
+    "crashOverLimit": 6,
+    "safetyCarPitExtraSpaces": 2,
+    "vscBelowSpeed": 10,
+    "redFlagFromSpeed": 16,
     "vscRounds": 2,
     "safetyCarRounds": 3,
     "vscMaxSpeed": 4,

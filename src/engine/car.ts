@@ -76,6 +76,8 @@ export interface TurnInfo {
   boostsUsed: number;
   slipstreamed: boolean;
   spunOut: boolean;
+  /** Under VSC / safety car: spaces this car may still move this turn (null = no limit). */
+  capLeft: number | null;
   /** Used the ERS battery this turn. */
   ersUsed: boolean;
   /** The player said "pit this turn". */
