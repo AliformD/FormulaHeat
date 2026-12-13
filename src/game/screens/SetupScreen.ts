@@ -1,3 +1,4 @@
+import { weatherModeNames, type WeatherMode } from '../../engine/weather';
 import { Graphics, Text } from 'pixi.js';
 import type { BotSkill } from '../../engine/bot';
 import { allTracks, defaultSetup, newSeed, type RaceSetup } from '../race/raceSetup';
@@ -29,6 +30,10 @@ export class SetupScreen extends Screen {
       }),
       new Stepper<RaceSetup['rules']>('Rules', ['f1', 'base'], this.setup.rules, (r) => (r === 'f1' ? 'F1 (tires, pits, ERS...)' : 'Base board game'), (r) => {
         this.setup.rules = r;
+        this.refresh();
+      }),
+      new Stepper<WeatherMode>('Weather', ['dry', 'changeable', 'wet', 'wild'], this.setup.weather ?? 'changeable', (w) => weatherModeNames[w], (w) => {
+        this.setup.weather = w;
         this.refresh();
       }),
       new Stepper('Laps', [1, 2, 3, 4, 5], this.setup.laps, (n) => String(n), (n) => {
@@ -77,6 +82,7 @@ export class SetupScreen extends Screen {
       `${t.name}\n${t.description ?? ''}\n\n` +
       `${total} car${total === 1 ? '' : 's'}: ${s.humans.length} human, ${s.bots} bot${s.bots === 1 ? '' : 's'}.\n` +
       (total < 2 ? 'You need at least 2 cars.' : '') +
+      (s.rules === 'base' && s.weather && s.weather !== 'dry' ? 'Weather only comes with the F1 rules.\n' : '') +
       (s.humans.length > 1 ? 'Hot seat: pass the computer to each player when the game asks. Your hand stays hidden from the others.' : '');
   }
 

@@ -36,6 +36,9 @@ export class TrackView extends Container {
   readonly effectLayer = new Container();
   /** Weather and other overlays. */
   readonly overlayLayer = new Container();
+  /** Wet track sheen, one Graphics per sector (drawn under the cars). */
+  private readonly wetLayer = new Container();
+  private readonly wetSectors: Graphics[] = [];
 
   constructor(file: TrackFile) {
     super();
@@ -52,12 +55,59 @@ export class TrackView extends Container {
     this.addChild(this.drawCorners());
     this.addChild(this.drawStartFinish());
     this.addChild(this.drawScenery());
+    this.addChild(this.wetLayer, this.drawSectorSigns());
     this.addChild(this.carLayer, this.effectLayer, this.overlayLayer);
   }
 
   /** Where a car stands on the track. */
   pose(distance: number, lane: number): Pose {
     return carPose(this.geometry, distance, lane);
+  }
+
+  /**
+   * Show the weather in a sector: a blue-grey sheen on the track when it's
+   * wet (stronger in heavy rain), white for snow.
+   */
+  setSectorWeather(sector: number, sectors: number, state: 'dry' | 'light' | 'heavy' | 'snow'): void {
+    while (this.wetSectors.length < sectors) {
+      const g = new Graphics();
+      this.wetSectors.push(g);
+      this.wetLayer.addChild(g);
+    }
+    const g = this.wetSectors[sector];
+    g.clear();
+    if (state === 'dry') return;
+    const geo = this.geometry;
+    const from = pathDistanceOfSpace(geo, (sector * geo.spaces) / sectors);
+    const to = pathDistanceOfSpace(geo, ((sector + 1) * geo.spaces) / sectors);
+    const steps = Math.ceil((to - from) / 8);
+    for (let k = 0; k <= steps; k++) {
+      const p = sampleAt(geo, from + ((to - from) * k) / steps);
+      if (k === 0) g.moveTo(p.x, p.y);
+      else g.lineTo(p.x, p.y);
+    }
+    const color = state === 'snow' ? 0xffffff : 0x5b8fd6;
+    const alpha = state === 'snow' ? 0.55 : state === 'heavy' ? 0.38 : 0.22;
+    g.stroke({ width: TRACK_WIDTH + 6, color, alpha, cap: 'butt', join: 'round' });
+  }
+
+  /** Small "S1, S2, S3" signs where each weather sector starts. */
+  private drawSectorSigns(sectors = 3): Container {
+    const layer = new Container();
+    const geo = this.geometry;
+    for (let s = 0; s < sectors; s++) {
+      const d = pathDistanceOfSpace(geo, (s * geo.spaces) / sectors);
+      const p = besideTrack(geo, d, -1, TRACK_WIDTH / 2 + 22);
+      const line = new Graphics();
+      const a = besideTrack(geo, d, -1, TRACK_WIDTH / 2);
+      const b = besideTrack(geo, d, -1, TRACK_WIDTH / 2 + 10);
+      line.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 3, color: 0x39d0ff });
+      const label = new Text({ text: `S${s + 1}`, style: { fontFamily: theme.font, fontSize: 15, fontWeight: '900', fill: 0x39d0ff, stroke: { color: 0x000000, width: 4 } } });
+      label.anchor.set(0.5);
+      label.position.set(p.x, p.y);
+      layer.addChild(line, label);
+    }
+    return layer;
   }
 
   /**

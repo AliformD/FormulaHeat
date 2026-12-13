@@ -132,7 +132,7 @@ export class RaceLogPage {
     const rng = createRng(seed);
     for (const car of race.cars) {
       const bot = new Bot(makeProfile('normal', rng), seed * 13 + car.id);
-      if (f1) race.setStartingTire(car, bot.startingTire());
+      if (f1) race.setStartingTire(car, bot.startingTire(race));
       drivers.set(car.id, bot);
     }
 

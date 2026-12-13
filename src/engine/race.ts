@@ -4,6 +4,7 @@ import type { RaceEvent } from './log';
 import { createRng, type Rng } from './random';
 import { cooldownForGear, defaultRules, type RulesConfig } from './rules';
 import { cornersCrossed, spaceOf, type Corner, type TrackData } from './track';
+import { Weather, type WeatherMode, type WeatherState } from './weather';
 import {
   baseHeatOnly,
   cornerWear,
@@ -27,6 +28,8 @@ export interface RaceOptions {
   /** Which F1 rules are on. Leave out for base Heat. */
   f1?: F1Options;
   f1Config?: F1Config;
+  /** Weather kind (only used when the F1 weather rule is on). Default dry. */
+  weather?: WeatherMode;
 }
 
 /** A gear the car may pick this turn, and the Heat it costs to get there. */
@@ -80,6 +83,8 @@ export class Race {
   round = 0;
 
   private readonly rng: Rng;
+  /** The weather for this race (null = always dry). */
+  readonly weather: Weather | null;
   private readonly cardMaker = new CardMaker();
   private readonly turns = new Map<number, TurnInfo>();
   private finishedCount = 0;
@@ -93,6 +98,7 @@ export class Race {
     this.f1 = options.f1 ?? baseHeatOnly;
     this.f1Config = options.f1Config ?? defaultF1;
     this.rng = createRng(options.seed);
+    this.weather = this.f1.weather && options.weather && options.weather !== 'dry' ? new Weather(this.track, this.laps, options.weather, options.seed) : null;
     const sets = setsForRace(this.laps, this.f1Config);
     const rainSets = rainSetsForRace(this.laps, this.f1Config);
 
@@ -181,8 +187,24 @@ export class Race {
    */
   cornerLimit(car: CarState, corner: Corner): number {
     let limit = corner.speed;
-    if (this.f1.tires) limit += tireBonus(car.tire, this.f1Config);
+    const state = this.weatherAt(corner.afterSpace);
+    const raining = state === 'light' || state === 'heavy';
+    // Dry tires lose their bonus in the rain.
+    if (this.f1.tires && !raining) limit += tireBonus(car.tire, this.f1Config);
+    if (raining) {
+      const w = this.f1Config.weather;
+      let penalty = state === 'heavy' ? w.heavyRainPenalty : w.lightRainPenalty;
+      if (this.f1.tires && car.tire.compound === 'inter') penalty -= w.rainTireCancel.inter;
+      if (this.f1.tires && car.tire.compound === 'wet') penalty -= w.rainTireCancel.wet;
+      limit -= Math.max(0, penalty);
+    }
     return limit;
+  }
+
+  /** The weather at a race distance right now. */
+  weatherAt(distance: number): WeatherState {
+    if (!this.weather) return 'dry';
+    return this.weather.atDistance(Math.max(1, this.round), distance);
   }
 
   /** Choose a car's tires before the race starts (F1 rules). */
@@ -231,6 +253,13 @@ export class Race {
     this.turns.clear();
     this.crossedThisRound = [];
     this.events.push({ type: 'round', round: this.round });
+    if (this.weather) {
+      for (const item of this.weather.forecast(this.round - 1, 1)) this.events.push({ type: 'weather', sector: item.sector, state: item.state });
+      if (this.weather.snowing(this.round)) {
+        this.stopRace('snow');
+        return;
+      }
+    }
 
     const order = this.raceOrder();
     const backCount = this.cars.length >= 5 ? this.rules.adrenaline.lastCars5OrMore : this.rules.adrenaline.lastCarsUnder5Cars;
@@ -502,7 +531,7 @@ export class Race {
     }
     this.crossedThisRound = [];
     // Race over: cars that skipped a required pit stop drop behind everyone who made theirs.
-    if (this.isOver && this.requiredStops > 0) {
+    if (this.isOver && this.requiredStops > 0 && !this.stopped) {
       const finishers = this.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
       const legal = finishers.filter((c) => c.pitStops >= this.requiredStops);
       const cheats = finishers.filter((c) => c.pitStops < this.requiredStops);
@@ -579,9 +608,24 @@ export class Race {
   }
 
   /** Is it raining where this car is? (Weather rules come later; base = dry.) */
-  isWet(_car: CarState): boolean {
-    return false;
+  isWet(car: CarState): boolean {
+    const state = this.weatherAt(car.distance);
+    return state === 'light' || state === 'heavy';
   }
+
+  /** Snow: the race stops. Cars still racing get places in the order they are in now. */
+  private stopRace(reason: string): void {
+    this.events.push({ type: 'raceStopped', reason });
+    for (const car of this.raceOrder()) {
+      car.finished = true;
+      car.place = ++this.finishedCount;
+      this.events.push({ type: 'finish', car: car.name, place: car.place, round: this.round });
+    }
+    this.stopped = true;
+  }
+
+  /** The race was stopped early (snow, or a red flag that can't restart). */
+  stopped = false;
 
   /** Spaces from a car to the pit lane entry, going forward. Null if there's no pit lane. */
   spacesToPitEntry(car: CarState): number | null {

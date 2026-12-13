@@ -185,7 +185,9 @@ export class Bot implements Driver {
     const stopsLeft = Math.max(0, race.requiredStops - (car.pitStops + 1));
     const share = corners / (stopsLeft + 1);
     const room = 100 - race.f1Config.wear.blowoutBelow - 10 + (this.profile.aggression - 0.5) * 20;
-    const wanted: Compound[] = race.isWet(car) ? ['inter', 'wet', 'medium', 'hard', 'soft'] : [...dryCompounds];
+    const rain = rainAhead(race, 3);
+    const wanted: Compound[] =
+      rain === 'heavy' ? ['wet', 'inter', 'medium', 'hard', 'soft'] : rain === 'light' ? ['inter', 'wet', 'medium', 'hard', 'soft'] : [...dryCompounds];
     let compound: Compound | null = null;
     for (const c of wanted) {
       if (car.tireSets[c] > 0 && this.wearNeed(race, c, share) <= room) {
@@ -262,7 +264,12 @@ export class Bot implements Driver {
 
     let target: number | null = null;
     const stopsLeft = race.requiredStops - car.pitStops;
-    if (stopsLeft > 0) {
+    // Wrong tires for the weather? Stop at the next pit entry.
+    const onRainTires = car.tire.compound === 'inter' || car.tire.compound === 'wet';
+    const rain = rainAhead(race, 3);
+    if ((rain !== 'dry' && !onRainTires) || (rain === 'dry' && onRainTires && rainAhead(race, 8) === 'dry')) {
+      target = car.distance;
+    } else if (stopsLeft > 0) {
       const lean = car.tire.compound === 'soft' ? 0.8 : car.tire.compound === 'hard' ? 1.15 : 1;
       const start = car.pitStops === 0 ? 0 : (this.lastStopAt.get(car.id) ?? 0);
       const per = (finish - start) / (stopsLeft + 1);
@@ -281,7 +288,9 @@ export class Bot implements Driver {
   }
 
   /** The tire this bot starts the race on. Pushers like softs, careful bots like hards. */
-  startingTire(): Compound {
+  startingTire(race?: Race): Compound {
+    const rain = race ? rainAhead(race, 0) : 'dry';
+    if (rain !== 'dry') return rain === 'heavy' ? 'wet' : 'inter';
     const a = this.profile.aggression + (this.rng.next() - 0.5) * 0.3;
     return a > 0.66 ? 'soft' : a < 0.33 ? 'hard' : 'medium';
   }
@@ -421,4 +430,26 @@ export function pickSets(cards: readonly Card[], count: number): Card[][] {
   };
   if (count <= cards.length) pick(0, []);
   return result;
+}
+
+/**
+ * What the weather will mostly be over the next `ahead` rounds: 'dry',
+ * 'light' or 'heavy'. "Mostly" = at least 2 of the 3 sectors wet, on most
+ * of those rounds.
+ */
+export function rainAhead(race: Race, ahead: number): 'dry' | 'light' | 'heavy' {
+  const w = race.weather;
+  if (!w) return 'dry';
+  const start = Math.max(1, race.round);
+  let wet = 0;
+  let heavy = 0;
+  for (let r = start; r <= start + ahead; r++) {
+    if (w.wetSectors(r) >= 2) wet++;
+    let h = 0;
+    for (let s = 0; s < 3; s++) if (w.at(r, s) === 'heavy') h++;
+    if (h >= 2) heavy++;
+  }
+  const rounds = ahead + 1;
+  if (wet * 2 < rounds) return 'dry';
+  return heavy * 2 >= rounds ? 'heavy' : 'light';
 }
