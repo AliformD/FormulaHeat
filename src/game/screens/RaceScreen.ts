@@ -17,6 +17,10 @@ import { carColors, theme } from '../theme';
 import { Button } from '../ui/Button';
 import { Screen } from './Screen';
 import { TitleScreen } from './TitleScreen';
+import { sound } from '../audio/sound';
+import { ResultsScreen, resultRows } from './ResultsScreen';
+import { SettingsPanel } from './SettingsPanel';
+import { newSeed } from '../race/raceSetup';
 
 /**
  * The race: the track on top (with a camera), your playmat at the bottom.
@@ -38,19 +42,40 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly curtain = new Container();
   private activeCar: CarState | null = null;
   private readonly speedButton: Button;
+  private readonly colors = new Map<number, number>();
+  private pausePanel: Container | null = null;
+  private readonly keyHandler = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') this.togglePause();
+  };
 
   constructor(readonly setup: RaceSetup) {
     super();
-    const names = [...setup.humans, ...botNames.filter((n) => !setup.humans.includes(n)).slice(0, setup.bots)];
+    const bots = botNames.filter((n) => !setup.humans.includes(n)).slice(0, setup.bots);
+    const gridRng = createRng(setup.seed + 5);
+    let names: string[];
+    switch (setup.grid ?? 'random') {
+      case 'humans-front':
+        names = [...setup.humans, ...gridRng.shuffle(bots)];
+        break;
+      case 'humans-back':
+        names = [...gridRng.shuffle(bots), ...setup.humans];
+        break;
+      default:
+        names = gridRng.shuffle([...setup.humans, ...bots]);
+    }
     this.track = new TrackView(setup.track);
     this.race = new Race({ track: this.track.data, cars: names, laps: setup.laps, seed: setup.seed });
 
     const seats = new Map<number, Seat>();
     const rng = createRng(setup.seed + 17);
     this.race.cars.forEach((car, i) => {
-      const isHuman = i < setup.humans.length;
+      const isHuman = setup.humans.includes(car.name);
       seats.set(car.id, isHuman ? { kind: 'human', seat: this } : { kind: 'bot', driver: new Bot(makeProfile(setup.botSkill, rng), setup.seed * 31 + i) });
-      const view = new CarView(this.track, carColors[i % carColors.length], car.name);
+      // Humans keep the first colors (orange, blue...) so they are easy to spot.
+      const colorIndex = isHuman ? setup.humans.indexOf(car.name) : setup.humans.length + bots.indexOf(car.name);
+      const view = new CarView(this.track, carColors[colorIndex % carColors.length], car.name);
+      view.showTag = settings.carTags;
+      this.colors.set(car.id, carColors[colorIndex % carColors.length]);
       view.place(car.distance, car.lane);
       view.highlighted = isHuman;
       this.track.carLayer.addChild(view);
@@ -78,10 +103,13 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.feed.position.set(theme.designWidth - 438, 22);
     this.addChild(this.standings, this.feed);
 
-    const quit = new Button({ label: 'Quit', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.game.show(new TitleScreen()) });
+    const quit = new Button({ label: 'Quit', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.quit() });
     quit.position.set(theme.designWidth - 452 - 92, 14);
     const whole = new Button({ label: 'Whole track', width: 140, height: 36, fontSize: 16, center: true, onClick: () => this.camera.showAll() });
     whole.position.set(theme.designWidth - 452 - 92 - 152, 14);
+    const pause = new Button({ label: 'Pause', width: 90, height: 36, fontSize: 16, center: true, onClick: () => this.togglePause() });
+    pause.position.set(theme.designWidth - 452 - 92 - 152 - 202 - 102, 14);
+    this.addChild(pause);
     this.speedButton = new Button({ label: '', width: 190, height: 36, fontSize: 16, center: true, onClick: () => this.cycleBotSpeed() });
     this.speedButton.position.set(theme.designWidth - 452 - 92 - 152 - 202, 14);
     this.addChild(quit, whole, this.speedButton);
@@ -149,9 +177,86 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   onShow(): void {
-    const first = this.race.cars[0];
+    const first = this.race.cars.find((c) => this.controller.isHuman(c)) ?? this.race.cars[0];
     void this.playmat.show(first, false);
+    window.addEventListener('keydown', this.keyHandler);
+    sound.playMusic('race');
     void this.runRace();
+  }
+
+  destroy(options?: Parameters<Container['destroy']>[0]): void {
+    window.removeEventListener('keydown', this.keyHandler);
+    animationSettings.paused = false;
+    animationSettings.speed = settings.animationSpeed;
+    super.destroy(options);
+  }
+
+  private quit(): void {
+    sound.stopRain();
+    this.game.show(new TitleScreen());
+  }
+
+  /** Pause: freezes every animation (so the race waits) and shows a menu. */
+  private togglePause(): void {
+    if (this.pausePanel) {
+      this.pausePanel.destroy({ children: true });
+      this.pausePanel = null;
+      animationSettings.paused = false;
+      return;
+    }
+    animationSettings.paused = true;
+    const panel = new Container();
+    const shade = new Graphics().rect(0, 0, theme.designWidth, theme.designHeight).fill({ color: 0x000000, alpha: 0.65 });
+    shade.eventMode = 'static';
+    const title = new Text({ text: 'Paused', style: { fontFamily: theme.font, fontSize: 64, fontWeight: '900', fill: theme.colors.text } });
+    title.anchor.set(0.5);
+    title.position.set(theme.designWidth / 2, 230);
+    panel.addChild(shade, title);
+    const items: [string, () => void][] = [
+      ['Resume', () => this.togglePause()],
+      ['Settings', () => {
+        const sp = new SettingsPanel(() => {
+          for (const v of this.cars.values()) v.showTag = settings.carTags;
+          this.cycleBotSpeed(false);
+        });
+        panel.addChild(sp);
+      }],
+      ['Restart race', () => this.game.show(new RaceScreen(this.setup))],
+      ['Quit to menu', () => this.quit()],
+    ];
+    items.forEach(([label, onClick], i) => {
+      const b = new Button({ label, width: 360, center: true, primary: i === 0, onClick });
+      b.position.set((theme.designWidth - 360) / 2, 300 + i * 82);
+      panel.addChild(b);
+    });
+    this.pausePanel = panel;
+    this.addChild(panel);
+  }
+
+  /** Five red lights, then go! */
+  private async startLights(): Promise<void> {
+    const box = new Container();
+    const bg = new Graphics().roundRect(-190, -50, 380, 100, 20).fill({ color: 0x0b0e12, alpha: 0.92 });
+    box.addChild(bg);
+    const lights: Graphics[] = [];
+    for (let i = 0; i < 5; i++) {
+      const l = new Graphics().circle(0, 0, 26).fill(0x2a1010);
+      l.position.set(-140 + i * 70, 0);
+      lights.push(l);
+      box.addChild(l);
+    }
+    box.position.set(theme.designWidth / 2, 240);
+    this.addChild(box);
+    for (let i = 0; i < 5; i++) {
+      await wait(450);
+      lights[i].clear().circle(0, 0, 26).fill(0xff2a1a);
+      sound.play('lightBeep');
+    }
+    await wait(700);
+    for (const l of lights) l.clear().circle(0, 0, 26).fill(0x2ec27e);
+    sound.play('goBeep');
+    await wait(500);
+    box.destroy({ children: true });
   }
 
   update(): void {
@@ -159,7 +264,8 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   private async runRace(): Promise<void> {
-    await wait(300);
+    await this.camera.showAll(false);
+    await this.startLights();
     while (!this.race.isOver && !this.destroyed) {
       await this.controller.playRound();
     }
@@ -236,6 +342,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     switch (event.type) {
       case 'move':
         this.bubble(view, `${event.speed}`, 0xffffff);
+        sound.engine(event.speed, Math.max(0.3, (Math.abs(event.to - event.from) * 0.12) / animationSettings.speed));
         await this.drive(view, event.to, event.lane);
         break;
       case 'adrenaline':
@@ -244,22 +351,30 @@ export class RaceScreen extends Screen implements HumanSeat {
         break;
       case 'boost':
         this.bubble(view, `Boost +${event.got}`, theme.colors.accent);
+        sound.play('boost');
         await this.drive(view, event.to, event.lane);
         break;
       case 'slipstream':
         this.bubble(view, 'Slipstream', 0x2f8cff);
+        sound.play('whoosh');
         await this.drive(view, event.to, event.lane);
         break;
       case 'corner':
-        if (event.heatPaid > 0) this.bubble(view, `-${event.heatPaid} Heat`, 0xffb21f);
+        if (event.heatPaid > 0) {
+          this.bubble(view, `-${event.heatPaid} Heat`, 0xffb21f);
+          sound.play('squeal');
+          sound.play('heat');
+        }
         break;
       case 'spinout':
         this.bubble(view, 'SPIN OUT!', 0xff3b30);
+        sound.play('skid');
         this.camera.follow(() => view.position);
         await view.spinTo(event.backTo, event.lane);
         break;
       case 'finish':
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
+        if (this.controller.isHuman(car) || event.place === 1) sound.play('cheer');
         await wait(500);
         break;
     }
@@ -320,23 +435,18 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   private showResults(): void {
     this.camera.follow(null);
-    const n = this.race.cars.length;
-    const box = new Container();
-    const h = 130 + n * 34;
-    const bg = new Graphics().roundRect(0, 0, 560, h, 16).fill({ color: theme.colors.panel, alpha: 0.96 });
-    bg.roundRect(0, 0, 560, h, 16).stroke({ width: 3, color: theme.colors.accent });
-    const title = new Text({ text: 'Race results', style: { fontFamily: theme.font, fontSize: 34, fontWeight: '900', fill: theme.colors.text } });
-    title.position.set(28, 18);
-    const lines = [...this.race.cars]
-      .sort((a, b) => a.place - b.place)
-      .map((c) => `${c.place}.  ${c.name}   ·  spin outs ${c.stats.spinOuts}  ·  Heat paid ${c.stats.heatPaid}`)
-      .join('\n');
-    const list = new Text({ text: lines, style: { fontFamily: theme.font, fontSize: 20, fill: theme.colors.text, lineHeight: 34 } });
-    list.position.set(32, 76);
-    const back = new Button({ label: 'Back to title', width: 200, height: 46, fontSize: 18, center: true, primary: true, onClick: () => this.game.show(new TitleScreen()) });
-    back.position.set(340, 22);
-    box.addChild(bg, title, list, back);
-    box.position.set((theme.designWidth - 560) / 2, 60);
-    this.addChild(box);
+    sound.stopRain();
+    const rows = resultRows(this.race.cars, this.colors, this.setup.humans);
+    if (this.setup.onFinish) {
+      this.setup.onFinish(this.game, rows);
+      return;
+    }
+    this.game.show(
+      new ResultsScreen(`${this.setup.track.name}: results`, rows, [
+        { label: 'Race again', primary: true, onClick: (sc) => sc.game.show(new RaceScreen({ ...this.setup, seed: newSeed() })) },
+        { label: 'Main menu', onClick: (sc) => sc.game.show(new TitleScreen()) },
+      ]),
+    );
   }
+
 }

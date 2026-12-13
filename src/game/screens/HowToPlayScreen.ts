@@ -1,0 +1,98 @@
+import { Graphics, Text } from 'pixi.js';
+import { theme } from '../theme';
+import { Button } from '../ui/Button';
+import { Screen } from './Screen';
+import { TitleScreen } from './TitleScreen';
+
+/** Short help pages. Plain words, one idea per line. */
+const pages: { title: string; lines: string[] }[] = [
+  {
+    title: 'The basics',
+    lines: [
+      'Each turn you pick a gear (1 to 4), then play that many cards.',
+      'Add up the cards: that is your speed. Your car moves that many spaces.',
+      'Shift 1 gear for free. Shift 2 gears for 1 Heat.',
+      'Your hand has 7 cards. After your turn you draw back up to 7.',
+      'The first car to finish the last lap wins.',
+    ],
+  },
+  {
+    title: 'Corners and Heat',
+    lines: [
+      'Every corner has a speed limit on a red sign.',
+      'Too fast? Pay 1 Heat for each point over the limit.',
+      'Heat comes from your engine. Paid Heat goes into your deck and clogs your hand.',
+      'Can\'t pay? You SPIN OUT: back before the corner, gear 1, and Stress cards.',
+      'Cool down: in gear 1 you send 3 Heat back to the engine, in gear 2 you send 1.',
+    ],
+  },
+  {
+    title: 'Extra moves',
+    lines: [
+      'Stress cards: flip cards from your deck until a speed card shows. That is its value.',
+      'Boost: pay 1 Heat to flip for a speed card and add it to your speed.',
+      'Slipstream: end next to a car or just behind one? Move 2 more spaces for free.',
+      'Adrenaline: the last car (last 2 with 5 or more cars) gets +1 space and +1 cooldown.',
+      'Two cars fit side by side. If your space is full, you stop behind it.',
+    ],
+  },
+  {
+    title: 'Tires',
+    lines: [
+      'Soft tires add +4 to every corner limit, medium +2, hard +1.',
+      'Going over the PRINTED speed wears your tires. Going over printed speed + bonus costs Heat.',
+      'Wear counts down from 100%. Worn tires lose their bonus. Under 5%: blowout!',
+      'Soft tires can overtake: if your space is blocked and you are faster, you get past.',
+      'Intermediate and wet tires cancel the rain penalty.',
+    ],
+  },
+  {
+    title: 'Pits, ERS and more',
+    lines: [
+      'Pit: reach the pit entry at exactly speed 2. Next turn you change tires and refresh your deck.',
+      'Every car must pit at least once. Leaving the pits gives a speed boost.',
+      'ERS battery (10 units): charge it by braking into corners, spend it for extra spaces.',
+      'Weather: rain lowers corner limits. Check the forecast. Snow stops the race.',
+      'Crashes and blowouts can bring out the safety car, which bunches everyone up.',
+    ],
+  },
+];
+
+export class HowToPlayScreen extends Screen {
+  private page = 0;
+  private readonly title: Text;
+  private readonly body: Text;
+  private readonly counter: Text;
+
+  constructor() {
+    super();
+    const c = theme.colors;
+    this.addChild(new Graphics().rect(0, 0, theme.designWidth, theme.designHeight).fill(c.background));
+    const head = new Text({ text: 'How to play', style: { fontFamily: theme.font, fontSize: 30, fontWeight: '700', fill: c.textDim } });
+    head.position.set(120, 60);
+    this.title = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 60, fontWeight: '900', fill: c.accent } });
+    this.title.position.set(120, 100);
+    this.body = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 28, fill: c.text, lineHeight: 52, wordWrap: true, wordWrapWidth: 1300 } });
+    this.body.position.set(120, 210);
+    this.counter = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 22, fill: c.textDim } });
+    this.counter.position.set(120, 780);
+    this.addChild(head, this.title, this.body, this.counter);
+
+    const prev = new Button({ label: 'Back', width: 180, height: 56, center: true, onClick: () => this.go(-1) });
+    const next = new Button({ label: 'Next', width: 180, height: 56, center: true, primary: true, onClick: () => this.go(1) });
+    const menu = new Button({ label: 'Main menu', width: 220, height: 56, center: true, onClick: () => this.game.show(new TitleScreen()) });
+    prev.position.set(900, 770);
+    next.position.set(1100, 770);
+    menu.position.set(1300, 60);
+    this.addChild(prev, next, menu);
+    this.go(0);
+  }
+
+  private go(dir: number): void {
+    this.page = Math.max(0, Math.min(pages.length - 1, this.page + dir));
+    const p = pages[this.page];
+    this.title.text = p.title;
+    this.body.text = p.lines.map((l) => `•  ${l}`).join('\n');
+    this.counter.text = `Page ${this.page + 1} of ${pages.length}`;
+  }
+}

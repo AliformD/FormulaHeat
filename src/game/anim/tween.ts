@@ -30,7 +30,7 @@ interface Running {
 const running: Running[] = [];
 
 /** Global speed for all animations. 2 = twice as fast. Set from the settings. */
-export const animationSettings = { speed: 1 };
+export const animationSettings = { speed: 1, paused: false };
 
 export function tween(durationMs: number, update: (t: number) => void, easing: Ease = ease.inOut): Promise<void> {
   const duration = durationMs / animationSettings.speed;
@@ -50,6 +50,7 @@ export function wait(ms: number): Promise<void> {
 
 /** Called every frame by the game. */
 export function updateTweens(deltaMs: number): void {
+  if (animationSettings.paused) return;
   for (let i = running.length - 1; i >= 0; i--) {
     const r = running[i];
     r.elapsed += deltaMs;
@@ -64,7 +65,10 @@ export function updateTweens(deltaMs: number): void {
 
 /** Finish every running tween right now (used when skipping animations). */
 export function finishAllTweens(): void {
+  const paused = animationSettings.paused;
+  animationSettings.paused = false;
   updateTweens(1e9);
+  animationSettings.paused = paused;
 }
 
 export function lerp(a: number, b: number, t: number): number {

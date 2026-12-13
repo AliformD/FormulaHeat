@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { ease, tween } from '../anim/tween';
 import { theme } from '../theme';
+import { sound } from '../audio/sound';
 
 /** Where each gear sits in the H-shaped gate. */
 const SPOTS: Record<number, { x: number; y: number }> = {
@@ -77,6 +78,7 @@ export class GearShifter extends Container {
       this.knob.position.set(to.x, to.y);
       return;
     }
+    sound.play('gear');
     // Through the middle of the gate, like a real gear stick.
     await tween(110, (t) => this.knob.position.set(from.x, from.y + (0 - from.y) * t), ease.in);
     await tween(90, (t) => this.knob.position.set(from.x + (to.x - from.x) * t, 0), ease.linear);

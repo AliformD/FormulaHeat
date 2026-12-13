@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { theme } from '../theme';
+import { sound } from '../audio/sound';
 
 /**
  * A setting row: a label, then "◀ value ▶". Click the arrows to change it.
@@ -37,7 +38,10 @@ export class Stepper<T> extends Container {
       a.position.set(x, 28);
       a.eventMode = 'static';
       a.cursor = 'pointer';
-      a.on('pointertap', () => this.step(dir));
+      a.on('pointertap', () => {
+        sound.play('click');
+        this.step(dir);
+      });
       this.addChild(a);
     };
     arrow(-1, width - 300);

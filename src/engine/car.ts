@@ -28,7 +28,16 @@ export interface CarState {
   place: number;
 
   /** Numbers for the results table. */
-  stats: { spinOuts: number; heatPaid: number; boosts: number; slipstreams: number };
+  stats: {
+    spinOuts: number;
+    heatPaid: number;
+    boosts: number;
+    slipstreams: number;
+    /** How many rounds each finished lap took. The smallest is the fastest lap. */
+    lapRounds: number[];
+    /** The round the current lap started in. */
+    lapStartRound: number;
+  };
 }
 
 /** What a car is doing during its turn in the current round. */

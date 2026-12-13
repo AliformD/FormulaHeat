@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { theme } from '../theme';
+import { sound } from '../audio/sound';
 
 export interface ButtonOptions {
   label: string;
@@ -43,6 +44,7 @@ export class Button extends Container {
     this.cursor = 'pointer';
     this.on('pointerover', () => {
       this.hover = true;
+      if (this.isEnabled) sound.play('hover');
       this.paint();
     });
     this.on('pointerout', () => {
@@ -50,7 +52,9 @@ export class Button extends Container {
       this.paint();
     });
     this.on('pointertap', () => {
-      if (this.isEnabled) options.onClick();
+      if (!this.isEnabled) return;
+      sound.play('click');
+      options.onClick();
     });
     this.paint();
   }

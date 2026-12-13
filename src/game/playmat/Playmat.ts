@@ -5,6 +5,7 @@ import type { Race } from '../../engine/race';
 import { cornersCrossed } from '../../engine/track';
 import { wait } from '../anim/tween';
 import { theme } from '../theme';
+import { sound } from '../audio/sound';
 import { Button } from '../ui/Button';
 import { CARD_H, CardView } from './CardView';
 import { GearShifter } from './GearShifter';
@@ -131,6 +132,10 @@ export class Playmat extends Container {
     let delay = 0;
     const seen = new Set<number>();
 
+    // Lots of cards moving at once (a reshuffle)? One shuffle sound instead of many slides.
+    const movers = where.filter(([card, pile]) => this.views.get(card.id)?.pile !== pile).length;
+    const quiet = movers > 6;
+    if (animate && quiet) sound.play('shuffle');
     for (const [card, pile, index, count] of where) {
       seen.add(card.id);
       let view = this.views.get(card.id);
@@ -164,6 +169,8 @@ export class Playmat extends Container {
         (async () => {
           if (d) await wait(d);
           if (moved) this.cardLayer.addChild(v); // on top while flying
+          if (moved && !quiet) sound.play(pile === 'play' ? 'cardPlace' : 'cardSlide');
+          if (v.isFaceUp !== faceUp && !quiet) sound.play('cardFlip');
           const flip = v.isFaceUp !== faceUp ? v.flip(faceUp) : Promise.resolve();
           await Promise.all([v.goHome(moved ? 380 : 200), flip]);
         })(),

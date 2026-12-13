@@ -1,6 +1,8 @@
 import riverside from '../../data/tracks/riverside-park.json';
 import type { BotSkill } from '../../engine/bot';
 import type { TrackFile } from '../../engine/trackFile';
+import type { Game } from '../Game';
+import type { ResultRow } from '../screens/ResultsScreen';
 
 /** Everything needed to start a race. Filled in by the race setup screen. */
 export interface RaceSetup {
@@ -11,6 +13,10 @@ export interface RaceSetup {
   bots: number;
   botSkill: BotSkill;
   seed: number;
+  /** Starting grid order. */
+  grid?: 'random' | 'humans-front' | 'humans-back';
+  /** Grand Prix and season mode use this to go on after the race. */
+  onFinish?: (game: Game, rows: ResultRow[]) => void;
 }
 
 /** All the tracks you can pick. More are added in later phases. */
@@ -24,6 +30,7 @@ export function defaultSetup(): RaceSetup {
     bots: 5,
     botSkill: 'normal',
     seed: newSeed(),
+    grid: 'random',
   };
 }
 
