@@ -4,6 +4,17 @@ import type { RaceEvent } from './log';
 import { createRng, type Rng } from './random';
 import { cooldownForGear, defaultRules, type RulesConfig } from './rules';
 import { cornersCrossed, spaceOf, type Corner, type TrackData } from './track';
+import {
+  baseHeatOnly,
+  cornerWear,
+  defaultF1,
+  rainSetsForRace,
+  setsForRace,
+  tireBonus,
+  type Compound,
+  type F1Config,
+  type F1Options,
+} from './f1';
 
 export interface RaceOptions {
   track: TrackData;
@@ -13,6 +24,9 @@ export interface RaceOptions {
   /** Same seed = same shuffles = the same race. */
   seed: number;
   rules?: RulesConfig;
+  /** Which F1 rules are on. Leave out for base Heat. */
+  f1?: F1Options;
+  f1Config?: F1Config;
 }
 
 /** A gear the car may pick this turn, and the Heat it costs to get there. */
@@ -55,6 +69,8 @@ export class Race {
   readonly track: TrackData;
   readonly rules: RulesConfig;
   readonly laps: number;
+  readonly f1: F1Options;
+  readonly f1Config: F1Config;
   readonly cars: CarState[] = [];
   readonly events: RaceEvent[] = [];
   round = 0;
@@ -70,7 +86,11 @@ export class Race {
     this.track = options.track;
     this.rules = options.rules ?? defaultRules;
     this.laps = options.laps;
+    this.f1 = options.f1 ?? baseHeatOnly;
+    this.f1Config = options.f1Config ?? defaultF1;
     this.rng = createRng(options.seed);
+    const sets = setsForRace(this.laps, this.f1Config);
+    const rainSets = rainSetsForRace(this.laps, this.f1Config);
 
     options.cars.forEach((name, i) => {
       // Start grid: two cars per space, behind the finish line.
@@ -86,6 +106,13 @@ export class Race {
         engine: [],
         played: [],
         finished: false,
+        out: false,
+        lastSpeed: 0,
+        skipTurns: 0,
+        // Everyone starts on a set of mediums. Players can pick before the start.
+        tire: { compound: 'medium', wear: 100 },
+        tireSets: { soft: sets, medium: sets - 1, hard: sets, inter: rainSets, wet: rainSets },
+        pitStops: 0,
         place: 0,
         stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1 },
       };
@@ -105,7 +132,12 @@ export class Race {
   // ---------------------------------------------------------------------
 
   get isOver(): boolean {
-    return this.cars.every((c) => c.finished);
+    return this.cars.every((c) => c.finished || c.out);
+  }
+
+  /** Is this car still driving (not finished and not out)? */
+  isRacing(car: CarState): boolean {
+    return !car.finished && !car.out;
   }
 
   /** Where the finish is, as race distance. */
@@ -115,7 +147,7 @@ export class Race {
 
   /** Cars still racing, leader first. On the same space, the racing line (lane 0) is ahead. */
   raceOrder(): CarState[] {
-    return this.cars.filter((c) => !c.finished).sort((a, b) => b.distance - a.distance || a.lane - b.lane);
+    return this.cars.filter((c) => this.isRacing(c)).sort((a, b) => b.distance - a.distance || a.lane - b.lane);
   }
 
   /** The turn info for a car this round. */
@@ -132,7 +164,7 @@ export class Race {
 
   /** Is this spot taken by a car (other than `ignore`)? */
   isSpotTaken(distance: number, lane: number, ignore?: CarState): boolean {
-    return this.cars.some((c) => c !== ignore && !c.finished && c.distance === distance && c.lane === lane);
+    return this.cars.some((c) => c !== ignore && this.isRacing(c) && c.distance === distance && c.lane === lane);
   }
 
   /**
@@ -140,8 +172,21 @@ export class Race {
    * In base Heat this is just the printed speed. Later rules (tires,
    * weather) change it here, so bots and the screen see the same number.
    */
-  cornerLimit(_car: CarState, corner: Corner): number {
-    return corner.speed;
+  cornerLimit(car: CarState, corner: Corner): number {
+    let limit = corner.speed;
+    if (this.f1.tires) limit += tireBonus(car.tire, this.f1Config);
+    return limit;
+  }
+
+  /** Choose a car's tires before the race starts (F1 rules). */
+  setStartingTire(car: CarState, compound: Compound): void {
+    if (this.round > 0) throw new Error('Tires are picked before the start.');
+    // Put the medium set back, take the chosen set.
+    car.tireSets[car.tire.compound]++;
+    if (car.tireSets[compound] <= 0) throw new Error(`${car.name} has no ${compound} tires left.`);
+    car.tireSets[compound]--;
+    car.tire = { compound, wear: 100 };
+    this.events.push({ type: 'tires', car: car.name, compound });
   }
 
   /** Heat a car would pay for the corners between two race distances, at a speed. */
@@ -185,6 +230,8 @@ export class Race {
     const atTheBack = order.length > 1 ? new Set(order.slice(-backCount)) : new Set<CarState>();
 
     for (const car of order) {
+      const skip = car.skipTurns > 0;
+      if (skip) car.skipTurns--;
       this.turns.set(car.id, {
         startDistance: car.distance,
         plannedCards: [],
@@ -194,8 +241,9 @@ export class Race {
         boostsUsed: 0,
         slipstreamed: false,
         spunOut: false,
-        step: 'plan',
+        step: skip ? 'done' : 'plan',
       });
+      if (skip) this.events.push({ type: 'skip', car: car.name, reason: 'in the pits' });
     }
   }
 
@@ -241,6 +289,7 @@ export class Race {
       }
     }
     turn.speed = speed;
+    car.lastSpeed = speed;
 
     const from = car.distance;
     const blocked = this.moveCar(car, speed);
@@ -248,6 +297,7 @@ export class Race {
 
     if (turn.hasAdrenaline) {
       turn.speed += this.rules.adrenaline.extraSpaces;
+      car.lastSpeed = turn.speed;
       this.moveCar(car, this.rules.adrenaline.extraSpaces);
       this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
     }
@@ -285,6 +335,7 @@ export class Race {
     car.stats.boosts++;
     const found = this.flipForSpeed(car);
     turn.speed += found.value;
+    car.lastSpeed = turn.speed;
     this.moveCar(car, found.value);
     this.events.push({ type: 'boost', car: car.name, flipped: found.flipped, got: found.value, speed: turn.speed, to: car.distance, lane: car.lane });
   }
@@ -299,7 +350,7 @@ export class Race {
     const turn = this.turns.get(car.id);
     if (!turn || turn.step !== 'slipstream' || turn.slipstreamed) return false;
     return this.cars.some(
-      (o) => o !== car && !o.finished && (o.distance === car.distance || o.distance === car.distance + 1),
+      (o) => o !== car && this.isRacing(o) && (o.distance === car.distance || o.distance === car.distance + 1),
     );
   }
 
@@ -329,6 +380,8 @@ export class Race {
     for (const crossing of cornersCrossed(this.track, turn.startDistance, car.distance)) {
       const limit = this.cornerLimit(car, crossing.corner);
       const over = Math.max(0, turn.speed - limit);
+      // Tires wear on every corner, compared to the PRINTED speed.
+      if (this.f1.tires) this.wearTires(car, turn.speed, crossing.corner.speed);
       if (over <= car.engine.length) {
         this.payHeat(car, over);
         this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over });
@@ -337,6 +390,7 @@ export class Race {
       this.spinOut(car, crossing.lineAt, limit, turn.speed);
       break;
     }
+    if (this.f1.tires && car.tire.wear < this.f1Config.wear.blowoutBelow) this.blowout(car, turn.speed);
     turn.step = 'discard';
   }
 
@@ -387,6 +441,11 @@ export class Race {
       this.events.push({ type: 'finish', car: car.name, place: car.place, round: this.round });
     }
     this.crossedThisRound = [];
+    // Race over: cars that went out get the places after the finishers.
+    if (this.isOver) {
+      const outCars = this.cars.filter((c) => c.out && !c.place).sort((a, b) => b.distance - a.distance);
+      for (const car of outCars) car.place = ++this.finishedCount;
+    }
   }
 
   /** Plays a whole round, asking each car's driver for its choices. */
@@ -395,11 +454,13 @@ export class Race {
     const order = this.raceOrder();
     // Everyone plans first, face down, before anyone moves.
     for (const car of order) {
+      if (this.turnOf(car).step === 'done') continue;
       const choice = this.driverOf(drivers, car).planTurn(this, car);
       this.plan(car, choice.gear, choice.cardIds);
     }
     // Then cars move one at a time, leader first.
     for (const car of order) {
+      if (this.turnOf(car).step === 'done' || !this.isRacing(car)) continue;
       const driver = this.driverOf(drivers, car);
       this.reveal(car);
       this.cooldown(car);
@@ -434,6 +495,63 @@ export class Race {
     return turn;
   }
 
+  /** Wear the tires for one corner. */
+  private wearTires(car: CarState, speed: number, printed: number): void {
+    const amount = cornerWear(car.tire.compound, speed, printed, this.f1Config, this.isWet(car));
+    car.tire.wear = Math.max(0, car.tire.wear - amount);
+    this.events.push({ type: 'wear', car: car.name, amount, left: car.tire.wear });
+  }
+
+  /** Is it raining where this car is? (Weather rules come later; base = dry.) */
+  isWet(_car: CarState): boolean {
+    return false;
+  }
+
+  /** Spaces from a car to the pit lane entry, going forward. Null if there's no pit lane. */
+  spacesToPitEntry(car: CarState): number | null {
+    const pit = this.track.pit;
+    if (!pit) return null;
+    const n = this.track.spaces;
+    return (((pit.entryAfterSpace - spaceOf(this.track, car.distance)) % n) + n) % n;
+  }
+
+  /**
+   * The tires are gone. Close to the pit lane: limp in and lose a turn.
+   * Far away: out of the race.
+   */
+  private blowout(car: CarState, speed: number): void {
+    this.events.push({ type: 'blowout', car: car.name, speed });
+    const away = this.spacesToPitEntry(car);
+    if (away !== null && away <= this.f1Config.wear.limpInSpaces) {
+      this.limpToPits(car, away);
+      return;
+    }
+    car.out = true;
+    this.events.push({ type: 'out', car: car.name, reason: 'blowout' });
+  }
+
+  /** Limp to the pit entry, then sit out a turn while the crew fits new tires. */
+  protected limpToPits(car: CarState, away: number): void {
+    car.distance += away;
+    car.lane = this.isSpotTaken(car.distance, 0, car) ? 1 : 0;
+    this.events.push({ type: 'limp', car: car.name, to: car.distance, lane: car.lane });
+    car.skipTurns = 1;
+    this.fitTires(car, this.bestSetLeft(car));
+  }
+
+  /** The tire set a crew grabs when there's no time to choose: the hardest dry set left. */
+  bestSetLeft(car: CarState): Compound {
+    for (const c of ['hard', 'medium', 'soft', 'inter', 'wet'] as Compound[]) if (car.tireSets[c] > 0) return c;
+    return car.tire.compound; // No sets left: the old set gets patched up.
+  }
+
+  /** Put a new set of tires on. */
+  fitTires(car: CarState, compound: Compound): void {
+    if (car.tireSets[compound] > 0) car.tireSets[compound]--;
+    car.tire = { compound, wear: 100 };
+    this.events.push({ type: 'tires', car: car.name, compound });
+  }
+
   /** Pay Heat: move Heat cards from the engine to the discard pile. */
   private payHeat(car: CarState, amount: number): void {
     if (amount > car.engine.length) throw new Error(`${car.name} can't pay ${amount} Heat.`);
@@ -448,6 +566,7 @@ export class Race {
    */
   private moveCar(car: CarState, spaces: number): boolean {
     const target = car.distance + spaces;
+    if (this.tryOvertake(car, target)) return false;
     for (let d = target; d > car.distance; d--) {
       for (const lane of [0, 1]) {
         if (!this.isSpotTaken(d, lane, car)) {
@@ -458,6 +577,30 @@ export class Race {
       }
     }
     return spaces > 0; // Every space ahead was full: the car stays put.
+  }
+
+  /**
+   * Soft tire overtake: your move would end on a full space (two cars side
+   * by side). On soft tires, if your speed this turn is higher than theirs,
+   * you squeeze past to the next free spot. No dice, no cost if it fails.
+   */
+  private tryOvertake(car: CarState, target: number): boolean {
+    if (!this.f1.tires || car.tire.compound !== 'soft') return false;
+    const blockers = this.cars.filter((c) => c !== car && this.isRacing(c) && c.distance === target);
+    if (blockers.length < 2) return false;
+    const mySpeed = this.turns.get(car.id)?.speed ?? 0;
+    if (!blockers.every((b) => mySpeed > b.lastSpeed)) return false;
+    for (let d = target + 1; d <= target + 3; d++) {
+      for (const lane of [0, 1]) {
+        if (!this.isSpotTaken(d, lane, car)) {
+          car.distance = d;
+          car.lane = lane;
+          this.events.push({ type: 'overtake', car: car.name, to: d, lane });
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Spin out: back to the space before the corner, gear 1, Stress cards into your hand. */

@@ -27,6 +27,10 @@ export class SetupScreen extends Screen {
         this.setup.laps = t.defaultLaps;
         this.refresh();
       }),
+      new Stepper<RaceSetup['rules']>('Rules', ['f1', 'base'], this.setup.rules, (r) => (r === 'f1' ? 'F1 (tires, pits, ERS...)' : 'Base board game'), (r) => {
+        this.setup.rules = r;
+        this.refresh();
+      }),
       new Stepper('Laps', [1, 2, 3, 4, 5], this.setup.laps, (n) => String(n), (n) => {
         this.setup.laps = n;
         this.refresh();
@@ -49,7 +53,7 @@ export class SetupScreen extends Screen {
       }),
     ];
     rows.forEach((r, i) => {
-      r.position.set(90, 160 + i * 72);
+      r.position.set(90, 150 + i * 66);
       this.addChild(r);
     });
 
@@ -58,9 +62,9 @@ export class SetupScreen extends Screen {
     this.addChild(this.summary);
 
     const start = new Button({ label: 'Start race', primary: true, width: 300, center: true, onClick: () => this.start() });
-    start.position.set(90, 160 + rows.length * 72 + 40);
+    start.position.set(90, 150 + rows.length * 66 + 30);
     const back = new Button({ label: 'Back', width: 200, center: true, onClick: () => this.game.show(new TitleScreen()) });
-    back.position.set(410, 160 + rows.length * 72 + 40);
+    back.position.set(410, 150 + rows.length * 66 + 30);
     this.addChild(start, back);
     this.refresh();
   }

@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { Bot, makeProfile } from '../../engine/bot';
+import { allF1, baseHeatOnly, compoundNames, type Compound } from '../../engine/f1';
 import { createRng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
 import { describeEvent, type RaceEvent } from '../../engine/log';
@@ -43,6 +44,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   private activeCar: CarState | null = null;
   private readonly speedButton: Button;
   private readonly colors = new Map<number, number>();
+  private readonly seats: Map<number, Seat>;
   private pausePanel: Container | null = null;
   private readonly keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape') this.togglePause();
@@ -64,7 +66,13 @@ export class RaceScreen extends Screen implements HumanSeat {
         names = gridRng.shuffle([...setup.humans, ...bots]);
     }
     this.track = new TrackView(setup.track);
-    this.race = new Race({ track: this.track.data, cars: names, laps: setup.laps, seed: setup.seed });
+    this.race = new Race({
+      track: this.track.data,
+      cars: names,
+      laps: setup.laps,
+      seed: setup.seed,
+      f1: setup.rules === 'f1' ? allF1 : baseHeatOnly,
+    });
 
     const seats = new Map<number, Seat>();
     const rng = createRng(setup.seed + 17);
@@ -81,6 +89,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       this.track.carLayer.addChild(view);
       this.cars.set(car.id, view);
     });
+    this.seats = seats;
     this.controller = new RaceController(this.race, seats, this);
 
     this.camera = new Camera(theme.designWidth, PLAYMAT_TOP, this.track.worldBounds);
@@ -91,7 +100,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     // Standings (top left) and a log of what just happened (top right).
     const hud = new Graphics();
     this.rowHeight = this.race.cars.length > 12 ? 21 : 24;
-    hud.roundRect(12, 12, 300, 44 + this.race.cars.length * this.rowHeight, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
+    hud.roundRect(12, 12, 360, 44 + this.race.cars.length * this.rowHeight, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     hud.roundRect(theme.designWidth - 452, 12, 440, 172, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     this.addChild(hud);
     this.standings = new Text({ text: '', style: { fontFamily: theme.font, fontSize: this.rowHeight - 7, fontWeight: '600', fill: theme.colors.text, lineHeight: this.rowHeight } });
@@ -233,6 +242,28 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.addChild(panel);
   }
 
+  /** Before the start: every player picks tires. Bots pick by personality. */
+  private async pickStartingTires(): Promise<void> {
+    for (const car of this.race.cars) {
+      const seat = this.seats.get(car.id)!;
+      if (seat.kind === 'bot') {
+        this.race.setStartingTire(car, (seat.driver as Bot).startingTire());
+        continue;
+      }
+      await this.passTo(car);
+      await this.playmat.show(car, false);
+      const options: Compound[] = ['soft', 'medium', 'hard'];
+      const answer = await this.playmat.ask(
+        'Pick your starting tires',
+        'Soft: +4 in corners, wears fast, can overtake. Medium: +2. Hard: +1, lasts longest.',
+        options.map((c) => compoundNames[c]),
+      );
+      this.race.setStartingTire(car, options.find((c) => compoundNames[c] === answer)!);
+      await this.playmat.sync(false);
+    }
+    this.refreshStandings();
+  }
+
   /** Five red lights, then go! */
   private async startLights(): Promise<void> {
     const box = new Container();
@@ -265,6 +296,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   private async runRace(): Promise<void> {
     await this.camera.showAll(false);
+    if (this.race.f1.tires) await this.pickStartingTires();
     await this.startLights();
     while (!this.race.isOver && !this.destroyed) {
       await this.controller.playRound();
@@ -372,6 +404,28 @@ export class RaceScreen extends Screen implements HumanSeat {
         this.camera.follow(() => view.position);
         await view.spinTo(event.backTo, event.lane);
         break;
+      case 'overtake':
+        this.bubble(view, 'Overtake!', 0xe8322b);
+        sound.play('whoosh');
+        await this.drive(view, event.to, event.lane);
+        break;
+      case 'blowout':
+        this.bubble(view, 'BLOWOUT!', 0xff3b30);
+        sound.play('pop');
+        this.smoke(view);
+        await view.shake();
+        break;
+      case 'limp':
+        await view.drive(event.to, event.lane, 400);
+        break;
+      case 'out':
+        this.bubble(view, 'OUT', 0xff3b30);
+        await tween(600, (t) => (view.alpha = 1 - t * 0.75));
+        view.showTag = false;
+        break;
+      case 'skip':
+        this.bubble(view, 'In the pits', 0xf5c518);
+        break;
       case 'finish':
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
         if (this.controller.isHuman(car) || event.place === 1) sound.play('cheer');
@@ -391,6 +445,22 @@ export class RaceScreen extends Screen implements HumanSeat {
     const view = this.cars.get(car.id)!;
     this.camera.follow(null);
     if (!this.camera.manual) await this.camera.lookAt(view.x, view.y, Math.max(this.camera.fitZoom(), 0.9), true, 450);
+  }
+
+  /** A puff of smoke at a car (blowouts, crashes). */
+  private smoke(view: CarView): void {
+    for (let i = 0; i < 10; i++) {
+      const puff = new Graphics().circle(0, 0, 8 + Math.random() * 8).fill({ color: 0x9aa3ae, alpha: 0.7 });
+      puff.position.set(view.x, view.y);
+      this.track.effectLayer.addChild(puff);
+      const dx = (Math.random() - 0.5) * 70;
+      const dy = (Math.random() - 0.5) * 70;
+      void tween(900 + Math.random() * 500, (t) => {
+        puff.position.set(view.x + dx * t, view.y + dy * t - 20 * t);
+        puff.scale.set(1 + t * 1.5);
+        puff.alpha = 0.7 * (1 - t);
+      }).then(() => puff.destroy());
+    }
   }
 
   /** A little floating label above a car. */
@@ -424,11 +494,14 @@ export class RaceScreen extends Screen implements HumanSeat {
     const finished = race.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
     const order = race.raceOrder();
     const lead = order[0]?.distance ?? 0;
-    const rows = [...finished, ...order].map((c, i) => {
+    const outCars = race.cars.filter((c) => c.out);
+    const rows = [...finished, ...order, ...outCars].map((c, i) => {
       const me = c === this.activeCar ? '▶ ' : '';
       if (c.finished) return `${me}${i + 1}. ${c.name}  🏁`;
+      if (c.out) return `${me}${i + 1}. ${c.name}  OUT`;
       const gap = i === finished.length ? 'Leader' : `-${lead - c.distance}`;
-      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}`;
+      const tire = race.f1.tires ? ` · ${compoundNames[c.tire.compound][0]}${Math.round(c.tire.wear)}%` : '';
+      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}`;
     });
     this.standings.text = `Lap ${Math.min(race.laps, Math.max(1, ...order.map((c) => race.lapOf(c)), 1))}/${race.laps} · Round ${race.round}\n${rows.join('\n')}`;
   }

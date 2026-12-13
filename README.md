@@ -31,6 +31,7 @@ engine what happens, then animate it.
 - **Phase 4:** race setup screen. Up to 4 human players (hot seat, with a "pass to" screen that hides your cards) and up to 20 bots. Bots have a skill level (easy, normal, hard), a personality (careful to pusher) and make mistakes now and then. The camera follows the action. Bot turns can be normal, fast or instant.
 - **Phase 5:** menus, settings (volumes, animation speed, bot speed, name tags, fullscreen; saved in the browser), How to play pages, pause menu (Esc), start lights, a results screen with points and fastest lap, starting grid options, and sound: engines, tire squeal, cards, clicks, crowd, and music. Every sound is made by code (no sound files).
 - **Phase 6:** five tracks: Riverside Park, Desert Mile, Harbour Streets, Alpine Ring and Coastline GP. See [docs/TRACKS.md](docs/TRACKS.md).
+- **Phase 7:** F1 rules part 1: tires (soft, medium, hard, intermediate, wet), tire wear from the printed corner speed, the danger zone, blowouts (limp into the pits if close, out if far), and the soft tire overtake. Pick your tires before the start. All numbers are in `src/data/rules/f1-rules.json`.
 
 ## Tools used
 

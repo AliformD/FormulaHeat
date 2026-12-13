@@ -1,0 +1,50 @@
+{
+  "_about": "Numbers for the F1 rules (tires, pits, ERS, weather, safety car). Many are proposed and will be tuned by the balance simulator. Change a number here to change the rule.",
+  "tires": {
+    "soft":   { "cornerBonus": 4, "wearRate": 3.0, "pitExitBoost": 3 },
+    "medium": { "cornerBonus": 2, "wearRate": 2.0, "pitExitBoost": 2 },
+    "hard":   { "cornerBonus": 1, "wearRate": 1.2, "pitExitBoost": 1 },
+    "inter":  { "cornerBonus": 0, "wearRate": 1.6, "pitExitBoost": 1 },
+    "wet":    { "cornerBonus": 0, "wearRate": 1.4, "pitExitBoost": 0 }
+  },
+  "wear": {
+    "_about": "Wear in % per corner = wearRate x (underFactor if under printed speed, else atFactor + overFactor x points over printed speed).",
+    "underFactor": 0.3,
+    "atFactor": 1.0,
+    "overFactor": 1.0,
+    "rainTiresOnDryFactor": 2.0,
+    "dangerZone": 25,
+    "blowoutBelow": 5,
+    "limpInSpaces": 4
+  },
+  "pits": {
+    "entrySpeed": 2,
+    "pitTurnSpaces": 2,
+    "mandatoryStops": 1,
+    "setsPerRace": { "short": 1, "long": 2, "longFromLaps": 4 },
+    "rainSetsPerRace": { "short": 1, "long": 2 },
+    "safetyCarPitTurnSpaces": 4
+  },
+  "ers": {
+    "capacity": 10,
+    "chargeUnder": 4,
+    "chargeAt": 2,
+    "chargeOver": 0,
+    "spendAfterCorner": { "cost": 2, "spaces": 3 },
+    "spendOther": { "cost": 5, "spaces": 4 },
+    "spendsPerTurn": 1
+  },
+  "weather": {
+    "lightRainPenalty": 2,
+    "heavyRainPenalty": 3,
+    "forecastLaps": 2
+  },
+  "safetyCar": {
+    "vscBelowSpeed": 8,
+    "redFlagFromSpeed": 14,
+    "vscRounds": 2,
+    "safetyCarRounds": 3,
+    "vscMaxSpeed": 4,
+    "safetyCarMaxSpeed": 5
+  }
+}

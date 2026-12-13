@@ -24,7 +24,14 @@ export type RaceEvent =
   | { type: 'discard'; car: string; cards: string[] }
   | { type: 'reshuffle'; car: string; cards: number }
   | { type: 'lap'; car: string; lap: number; of: number }
-  | { type: 'finish'; car: string; place: number; round: number };
+  | { type: 'finish'; car: string; place: number; round: number }
+  | { type: 'wear'; car: string; amount: number; left: number }
+  | { type: 'blowout'; car: string; speed: number }
+  | { type: 'limp'; car: string; to: number; lane: number }
+  | { type: 'out'; car: string; reason: string }
+  | { type: 'overtake'; car: string; to: number; lane: number }
+  | { type: 'skip'; car: string; reason: string }
+  | { type: 'tires'; car: string; compound: string };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -67,5 +74,19 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return `${e.car} starts lap ${e.lap} of ${e.of}.`;
     case 'finish':
       return `🏁 ${e.car} finishes in place ${e.place}!`;
+    case 'wear':
+      return `${e.car}'s tires wear ${Math.round(e.amount)}% (${Math.max(0, Math.round(e.left))}% left).`;
+    case 'blowout':
+      return `💥 BLOWOUT! ${e.car}'s tires are gone.`;
+    case 'limp':
+      return `${e.car} limps into the pits.`;
+    case 'out':
+      return `${e.car} is out of the race (${e.reason}).`;
+    case 'overtake':
+      return `${e.car} is faster on soft tires and squeezes past to space ${sp(e.to)}!`;
+    case 'skip':
+      return `${e.car} misses this turn (${e.reason}).`;
+    case 'tires':
+      return `${e.car} is on ${e.compound} tires.`;
   }
 }

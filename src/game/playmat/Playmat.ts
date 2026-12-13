@@ -9,6 +9,8 @@ import { sound } from '../audio/sound';
 import { Button } from '../ui/Button';
 import { CARD_H, CardView } from './CardView';
 import { GearShifter } from './GearShifter';
+import { CarStatus } from './CarStatus';
+import { compoundNames, cornerWear } from '../../engine/f1';
 
 export const PLAYMAT_TOP = 590;
 
@@ -27,6 +29,8 @@ type Pile = 'deck' | 'hand' | 'discard' | 'engine' | 'play';
 
 /** What the player can see while planning: a guess of the move. */
 export interface MovePreview {
+  /** Corners crossed: printed speed and your limit. */
+  corners: { printed: number; limit: number }[];
   speed: number;
   stress: number;
   to: number;
@@ -45,6 +49,7 @@ export class Playmat extends Container {
   private readonly shifter = new GearShifter();
   private readonly counts = new Map<string, Text>();
   private readonly title: Text;
+  private readonly status = new CarStatus();
   private readonly promptText: Text;
   private readonly previewText: Text;
   private readonly buttons = new Container();
@@ -98,6 +103,8 @@ export class Playmat extends Container {
     });
     this.title = new Text({ text: '', style: style(22, theme.colors.text, '900') });
     this.title.position.set(1170, PLAYMAT_TOP + 22);
+    this.status.position.set(1390, PLAYMAT_TOP + 18);
+    this.addChild(this.status);
     this.promptText = new Text({ text: '', style: style(19, theme.colors.accent, '700') });
     this.promptText.position.set(1170, PLAYMAT_TOP + 58);
     this.previewText = new Text({ text: '', style: style(17, theme.colors.text, '600') });
@@ -187,6 +194,7 @@ export class Playmat extends Container {
     const sorted = [...where].sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]) || a[2] - b[2]);
     if (!animate) sorted.forEach(([card]) => this.cardLayer.addChild(this.views.get(card.id)!));
 
+    this.status.refresh(this.race, car);
     this.counts.get('engine')!.text = String(car.engine.length);
     this.counts.get('deck')!.text = String(car.deck.length);
     this.counts.get('discard')!.text = String(car.discard.length);
@@ -314,6 +322,11 @@ export class Playmat extends Container {
       lines.push(`Speed ${preview.speed}${preview.stress ? ` + ${preview.stress} Stress (unknown)` : ''}${this.race.turnOf(car).hasAdrenaline ? ' + 1 adrenaline' : ''}`);
       lines.push(`You'd reach about space ${((preview.to % this.race.track.spaces) + this.race.track.spaces) % this.race.track.spaces}.`);
       if (preview.heat > 0) lines.push(preview.spinOut ? `⚠ Too fast! Corners cost ${preview.heat} Heat, you have ${car.engine.length - (option?.heatCost ?? 0)}: SPIN OUT.` : `Corners cost ${preview.heat} Heat.`);
+      if (this.race.f1.tires && preview.corners.length > 0) {
+        const wear = preview.corners.reduce((s, c) => s + cornerWear(car.tire.compound, preview.speed, c.printed, this.race.f1Config, this.race.isWet(car)), 0);
+        const limits = preview.corners.map((c) => `${c.printed}→${c.limit}`).join(', ');
+        lines.push(`Corner limit with ${compoundNames[car.tire.compound]}: ${limits}. Tires wear about ${Math.round(wear)}%.`);
+      }
     }
     this.previewText.text = lines.join('\n');
     this.onPreview?.(car, cards.length > 0 ? preview : null);
@@ -325,8 +338,10 @@ export class Playmat extends Container {
     const speed = cards.reduce((s, c) => s + (c.kind === 'stress' || c.kind === 'heat' ? 0 : c.value), 0) + extra;
     const stress = cards.filter((c) => c.kind === 'stress').length;
     const to = car.distance + speed;
-    const heat = cornersCrossed(this.race.track, car.distance, to).reduce((s, x) => s + Math.max(0, speed - x.corner.speed), 0);
-    return { speed, stress, to, heat, spinOut: heat > car.engine.length - shiftHeat };
+    const crossed = cornersCrossed(this.race.track, car.distance, to);
+    const heat = this.race.heatForCorners(car, car.distance, to, speed);
+    const corners = crossed.map((x) => ({ printed: x.corner.speed, limit: this.race.cornerLimit(car, x.corner) }));
+    return { speed, stress, to, heat, corners, spinOut: heat > car.engine.length - shiftHeat };
   }
 
   /** Every card of the car, with the pile it is in and its place in that pile. */
