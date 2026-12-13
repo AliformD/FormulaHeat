@@ -3,6 +3,7 @@ import gameInfo from '../../data/game-info.json';
 import { createCar } from '../draw/drawCar';
 import { angleDiff, buildClosedPath, pointAt, type ClosedPath, type Point } from '../draw/trackPath';
 import { Button } from '../ui/Button';
+import { RaceLogPage } from '../raceLog/RaceLogPage';
 import { carColors, theme } from '../theme';
 import { Screen } from './Screen';
 
@@ -82,6 +83,14 @@ export class TitleScreen extends Screen {
       this.toastTimeMs -= deltaMs;
       this.toast.alpha = Math.min(1, this.toastTimeMs / 300);
     }
+  }
+
+  /** Opens the Phase 1 race log page on top of the title screen. */
+  private openRaceLog(): void {
+    this.visible = false;
+    new RaceLogPage(() => {
+      this.visible = true;
+    });
   }
 
   private showToast(message: string): void {
@@ -188,9 +197,10 @@ export class TitleScreen extends Screen {
       new Button({ label: 'Season', onClick: comingSoon('Season mode') }),
       new Button({ label: 'Settings', onClick: comingSoon('Settings') }),
       new Button({ label: 'How to play', onClick: comingSoon('How to play') }),
+      new Button({ label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
     ];
     buttons.forEach((b, i) => {
-      b.position.set(left, 420 + i * 82);
+      b.position.set(left, 400 + i * 78);
       menu.addChild(b);
     });
 

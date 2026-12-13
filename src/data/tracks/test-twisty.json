@@ -1,0 +1,14 @@
+{
+  "_about": "A second test track, with more slow corners. Original layout, made up for testing.",
+  "id": "test-twisty",
+  "name": "Test Twisty",
+  "spaces": 56,
+  "corners": [
+    { "afterSpace": 6, "speed": 3 },
+    { "afterSpace": 14, "speed": 1 },
+    { "afterSpace": 20, "speed": 4 },
+    { "afterSpace": 31, "speed": 2 },
+    { "afterSpace": 37, "speed": 6 },
+    { "afterSpace": 48, "speed": 2 }
+  ]
+}

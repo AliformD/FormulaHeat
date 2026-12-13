@@ -8,6 +8,31 @@ state. For example: "this car moved 7 spaces and took 1 Heat."
 Because it has no graphics, we can test every rule with quick automated tests
 (see `tests/`), and bots can play thousands of races to check balance.
 
-Built so far:
+## Files
 
-- `random.ts`: seeded random numbers and shuffling (Phase 0).
+| File | What it does |
+| --- | --- |
+| `random.ts` | Seeded random numbers and shuffling. Same seed = same race. |
+| `cards.ts` | What a card is (speed, upgrade, Heat, Stress) and small card helpers. |
+| `rules.ts` | Reads the rule numbers from `src/data/rules/base-rules.json`. |
+| `track.ts` | The track as numbers: spaces, corners, and "which corners did I cross?". |
+| `car.ts` | Everything about one car: position, gear, deck, hand, discard, engine. |
+| `race.ts` | **The rules.** The `Race` class runs rounds and every turn step. |
+| `bot.ts` | `SimpleBot`: picks legal moves and tries not to spin out. |
+| `log.ts` | Race events, and turning them into plain English lines. |
+| `simulate.ts` | Runs a whole bot race with no graphics. |
+
+## A turn, step by step
+
+Everyone does step 1 first (face down). Then each car does steps 2 to 7, leader first.
+
+1. **Plan:** shift gears (1 free, 2 costs 1 Heat), pick as many cards as your gear.
+2. **Reveal and move:** add up the cards. Stress cards flip from the deck until a speed card (1 to 4) shows. Move. If your space is full, stop behind. Then **adrenaline** for the car(s) at the back: +1 space, +1 cooldown.
+3. **React:** cooldown (gear 1 = 3, gear 2 = 1) moves Heat from your hand to the engine. **Boost**: pay 1 Heat, flip until a speed card, add it.
+4. **Slipstream:** a car beside you or right in front? Move 2 more spaces. This doesn't raise your speed.
+5. **Corners:** for every corner line crossed, pay 1 Heat per point over the limit. Can't pay = **spin out**: back to the space before the corner, gear 1, Stress cards (1 in gear 1-2, 2 in gear 3-4) into your hand.
+6. **Discard:** played cards go to the discard pile. You may throw away cards too (not Heat or Stress).
+7. **Draw** back up to 7 cards. Empty deck = shuffle the discard pile into a new deck.
+
+All the numbers (hand size, Heat in the engine, cooldowns, deck list) live in
+`src/data/rules/base-rules.json`.

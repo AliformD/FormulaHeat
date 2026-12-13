@@ -22,6 +22,11 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 The big rule: **`engine/` never uses graphics code.** The screens ask the
 engine what happens, then animate it.
 
+## What works so far
+
+- **Phase 0:** title screen.
+- **Phase 1:** the rules engine for base Heat, with tests. Click **Test race (rules log)** on the title screen to watch bots race and read the log.
+
 ## Tools used
 
 - **TypeScript**: the coding language. Close to C#, but it runs in the browser.
