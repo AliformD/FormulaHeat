@@ -463,3 +463,19 @@ describe('track', () => {
     expect(checkTrack(twisty)).toEqual([]);
   });
 });
+
+describe('bots', () => {
+  it('bots of every skill finish races without breaking rules', async () => {
+    const { Bot, makeProfile } = await import('../src/engine/bot');
+    const { createRng } = await import('../src/engine/random');
+    for (const skill of ['easy', 'normal', 'hard'] as const) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const race = new Race({ track: ring, cars: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], laps: 2, seed });
+        const rng = createRng(seed);
+        const drivers = new Map(race.cars.map((c) => [c.id, new Bot(makeProfile(skill, rng), seed + c.id)] as const));
+        race.playToEnd(drivers);
+        expect(race.isOver).toBe(true);
+      }
+    }
+  });
+});

@@ -1,0 +1,61 @@
+import { Container, Graphics, Text } from 'pixi.js';
+import { theme } from '../theme';
+
+/**
+ * A setting row: a label, then "◀ value ▶". Click the arrows to change it.
+ * Like a simple dropdown, but easier to read and click.
+ */
+export class Stepper<T> extends Container {
+  private index: number;
+  private readonly valueText: Text;
+
+  constructor(
+    label: string,
+    private readonly values: readonly T[],
+    start: T,
+    private readonly show: (v: T) => string,
+    private readonly onChange: (v: T) => void,
+    width = 620,
+  ) {
+    super();
+    this.index = Math.max(0, values.indexOf(start));
+    const bg = new Graphics().roundRect(0, 0, width, 56, 10).fill(0x1a1f26).stroke({ width: 2, color: 0x2c333c });
+    const name = new Text({ text: label, style: { fontFamily: theme.font, fontSize: 22, fontWeight: '700', fill: theme.colors.textDim } });
+    name.anchor.set(0, 0.5);
+    name.position.set(20, 28);
+    this.valueText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 22, fontWeight: '700', fill: theme.colors.text } });
+    this.valueText.anchor.set(0.5);
+    this.valueText.position.set(width - 170, 28);
+    this.addChild(bg, name, this.valueText);
+
+    const arrow = (dir: -1 | 1, x: number) => {
+      const a = new Container();
+      const g = new Graphics().roundRect(-22, -20, 44, 40, 8).fill(0x262c34);
+      const t = new Text({ text: dir < 0 ? '◀' : '▶', style: { fontFamily: theme.font, fontSize: 18, fill: theme.colors.accent } });
+      t.anchor.set(0.5);
+      a.addChild(g, t);
+      a.position.set(x, 28);
+      a.eventMode = 'static';
+      a.cursor = 'pointer';
+      a.on('pointertap', () => this.step(dir));
+      this.addChild(a);
+    };
+    arrow(-1, width - 300);
+    arrow(1, width - 40);
+    this.refresh();
+  }
+
+  get value(): T {
+    return this.values[this.index];
+  }
+
+  private step(dir: number): void {
+    this.index = (this.index + dir + this.values.length) % this.values.length;
+    this.refresh();
+    this.onChange(this.value);
+  }
+
+  private refresh(): void {
+    this.valueText.text = this.show(this.value);
+  }
+}
