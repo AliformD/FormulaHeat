@@ -1,0 +1,41 @@
+# FormulaHeat
+
+A top-down 2D racing board game for the web browser, built on the rules of a
+card-driven racing board game with an F1-style twist (tires, pit stops, ERS,
+weather, safety car).
+
+The full plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## How the project is laid out
+
+| Folder | What goes in it |
+| --- | --- |
+| `src/engine/` | The game rules. No graphics. Easy to test. |
+| `src/game/` | Everything you see: screens, drawing, buttons, animations. |
+| `src/data/` | Data files (JSON): tracks, cards, settings. No code. |
+| `src/assets/` | Pictures and sounds. |
+| `tests/` | Automated tests that check the code. |
+| `docs/` | The plan and other notes. |
+| `index.html` | The web page the game runs in. |
+| `src/main.ts` | Where the game starts (like `Main()` in C#). |
+
+The big rule: **`engine/` never uses graphics code.** The screens ask the
+engine what happens, then animate it.
+
+## Tools used
+
+- **TypeScript**: the coding language. Close to C#, but it runs in the browser.
+- **PixiJS**: draws the 2D graphics fast.
+- **Vite**: runs the game while we work on it and packs it up for the web.
+- **Vitest**: runs the automated tests.
+
+## Commands
+
+You need [Node.js](https://nodejs.org) installed. Then, in this folder:
+
+| Command | What it does |
+| --- | --- |
+| `npm install` | Downloads the tools and libraries (do this once). |
+| `npm run dev` | Starts the game on your computer. Open the link it prints. |
+| `npm test` | Runs all the tests. |
+| `npm run build` | Checks the types and packs the game into the `dist/` folder. |
