@@ -45,7 +45,9 @@ export type RaceEvent =
   | { type: 'incident'; kind: 'vsc' | 'sc' | 'red'; rounds: number; speed: number }
   | { type: 'bunch'; moves: { car: string; to: number; lane: number }[] }
   | { type: 'greenFlag' }
-  | { type: 'redFlag' };
+  | { type: 'redFlag' }
+  | { type: 'upgrade'; car: string; name: string; text: string; got?: number }
+  | { type: 'upgradesAdded'; car: string; names: string[] };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -128,6 +130,10 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
           : '🟥 Red flag! The race stops and restarts with everyone lined up.';
     case 'bunch':
       return '';
+    case 'upgrade':
+      return `✨ ${e.car} plays ${e.name}: ${e.text}${e.got !== undefined ? ` (found ${e.got})` : ''}`;
+    case 'upgradesAdded':
+      return `${e.car} adds ${e.names.join(', ')} to the deck.`;
     case 'redFlag':
       return '🟥 Red flag restart: everyone lines up, gear 1, engines cooled, fresh tires.';
     case 'greenFlag':

@@ -299,6 +299,17 @@ export class Playmat extends Container {
 
   private setButtons(list: { label: string; primary?: boolean; onClick: () => void }[]): void {
     this.buttons.removeChildren().forEach((c) => c.destroy());
+    if (list.length > 2) {
+      // More choices than fit here: a 2 x 2 grid in the (empty) play area instead.
+      const areaX = 566 - this.buttons.x;
+      const areaY = PLAYMAT_TOP + 12 - this.buttons.y;
+      list.forEach((b, i) => {
+        const button = new Button({ label: b.label, width: 262, height: 50, fontSize: 19, center: true, primary: b.primary, onClick: b.onClick });
+        button.position.set(areaX + (i % 2) * 272, areaY + Math.floor(i / 2) * 58);
+        this.buttons.addChild(button);
+      });
+      return;
+    }
     list.forEach((b, i) => {
       const button = new Button({ label: b.label, width: 196, height: 52, fontSize: 21, center: true, primary: b.primary, onClick: b.onClick });
       button.position.set(i * 210, 0);

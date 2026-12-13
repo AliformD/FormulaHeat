@@ -5,6 +5,7 @@ import type { Driver, Race } from './race';
 import { createRng, type Rng } from './random';
 import { cooldownForGear } from './rules';
 import { cornersCrossed, nextCorner } from './track';
+import { upgradeById, type UpgradeDef } from './upgrades';
 import { cornerWear, dryCompounds, type Compound } from './f1';
 
 /**
@@ -100,17 +101,21 @@ export class Bot implements Driver {
     for (const option of race.gearOptions(car)) {
       for (const cards of cardChoices(car.hand, playable, option.gear)) {
         const cap = race.speedCap();
-        let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra;
+        const fx = upgradeTotals(cards);
+        let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra + fx.flips * stressGuess;
         if (cap !== null) guess = Math.min(guess, cap);
         // Be careful: for corners, count Stress as a bit higher than average.
-        const stressCount = cards.filter((c) => c.kind === 'stress').length;
+        const stressCount = cards.filter((c) => c.kind === 'stress').length + fx.flips;
         let speed = Math.ceil(guess + (mistake ? 0 : stressCount * 0.5));
         if (cap !== null) speed = Math.min(speed, cap);
-        const engineLeft = car.engine.length - option.heatCost;
-        const cornerHeat = race.heatForCorners(car, car.distance, car.distance + speed, speed);
+        const cardHeat = Math.min(fx.payHeat, car.engine.length - option.heatCost);
+        const engineLeft = car.engine.length - option.heatCost - cardHeat;
+        let cornerHeat = race.heatForCorners(car, car.distance, car.distance + speed, speed);
+        if (fx.limitBonus > 0) cornerHeat = Math.max(0, cornerHeat - fx.limitBonus * cornersCrossed(race.track, car.distance, car.distance + speed).length);
 
         let score = guess;
-        score -= option.heatCost * heatWeight;
+        score -= (option.heatCost + cardHeat) * heatWeight;
+        score += fx.cooldown * (heatInHand > 0 ? 1.2 : 0.3);
         score -= cornerHeat * heatWeight;
         if (cornerHeat > engineLeft) score -= spinPenalty;
         // Low gears cool the engine down. Worth something if Heat is clogging the hand.
@@ -290,6 +295,18 @@ export class Bot implements Driver {
     return entry;
   }
 
+  /** Pick one upgrade from an offer. Pushers like big speed, careful bots like cooling and grip. */
+  chooseUpgrade(offer: readonly UpgradeDef[]): UpgradeDef {
+    const score = (u: UpgradeDef) => {
+      const fx = u.effects;
+      let v = u.tier * 2 + u.value * (0.5 + this.profile.aggression);
+      v -= (fx.payHeat ?? 0) * (2.5 - this.profile.aggression * 1.5);
+      v += (fx.cooldown ?? 0) * (1.5 - this.profile.aggression) + (fx.limitBonus ?? 0) * 2;
+      return v + this.rng.next() * 0.5;
+    };
+    return [...offer].sort((a, b) => score(b) - score(a))[0];
+  }
+
   /** The tire this bot starts the race on. Pushers like softs, careful bots like hards. */
   startingTire(race?: Race): Compound {
     const rain = race ? rainAhead(race, 0) : 'dry';
@@ -419,7 +436,7 @@ export function pickSets(cards: readonly Card[], count: number): Card[][] {
   const seen = new Set<string>();
   const pick = (start: number, chosen: Card[]) => {
     if (chosen.length === count) {
-      const key = chosen.map((c) => `${c.kind}${c.value}`).sort().join(',');
+      const key = chosen.map((c) => `${c.kind}${c.value}${c.special ?? ''}`).sort().join(',');
       if (!seen.has(key)) {
         seen.add(key);
         result.push([...chosen]);
@@ -456,4 +473,19 @@ export function rainAhead(race: Race, ahead: number): 'dry' | 'light' | 'heavy' 
   const rounds = ahead + 1;
   if (wet * 2 < rounds) return 'dry';
   return heavy * 2 >= rounds ? 'heavy' : 'light';
+}
+
+/** The upgrade effects of a set of cards, added up (what the bot cares about). */
+function upgradeTotals(cards: readonly Card[]): { payHeat: number; flips: number; limitBonus: number; cooldown: number } {
+  const t = { payHeat: 0, flips: 0, limitBonus: 0, cooldown: 0 };
+  for (const c of cards) {
+    if (!c.special) continue;
+    const fx = upgradeById(c.special)?.effects;
+    if (!fx) continue;
+    t.payHeat += fx.payHeat ?? 0;
+    t.flips += fx.flips ?? 0;
+    t.limitBonus += fx.limitBonus ?? 0;
+    t.cooldown += fx.cooldown ?? 0;
+  }
+  return t;
 }

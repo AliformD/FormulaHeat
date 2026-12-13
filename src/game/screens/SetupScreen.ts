@@ -52,13 +52,17 @@ export class SetupScreen extends Screen {
         this.setup.grid = g;
         this.refresh();
       }),
+      new Stepper<NonNullable<RaceSetup['upgrades']>>('Upgrade cards', ['pick', 'random', 'off'], this.setup.upgrades ?? 'pick', (u) => ({ pick: 'Pick 2 before the race', random: '2 random', off: 'None' })[u], (u) => {
+        this.setup.upgrades = u;
+        this.refresh();
+      }),
       new Stepper<BotSkill>('Bot skill', ['easy', 'normal', 'hard'], this.setup.botSkill, (s) => s[0].toUpperCase() + s.slice(1), (s) => {
         this.setup.botSkill = s;
         this.refresh();
       }),
     ];
     rows.forEach((r, i) => {
-      r.position.set(90, 150 + i * 66);
+      r.position.set(90, 130 + i * 60);
       this.addChild(r);
     });
 
@@ -67,9 +71,9 @@ export class SetupScreen extends Screen {
     this.addChild(this.summary);
 
     const start = new Button({ label: 'Start race', primary: true, width: 300, center: true, onClick: () => this.start() });
-    start.position.set(90, 150 + rows.length * 66 + 30);
+    start.position.set(90, 130 + rows.length * 60 + 20);
     const back = new Button({ label: 'Back', width: 200, center: true, onClick: () => this.game.show(new TitleScreen()) });
-    back.position.set(410, 150 + rows.length * 66 + 30);
+    back.position.set(410, 130 + rows.length * 60 + 20);
     this.addChild(start, back);
     this.refresh();
   }

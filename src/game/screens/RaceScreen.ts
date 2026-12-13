@@ -12,6 +12,7 @@ import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
 import { RainOverlay } from '../race/RainOverlay';
+import { randomOffer } from '../../engine/upgrades';
 import { createCar } from '../draw/drawCar';
 import { SECTORS, weatherIcons } from '../../engine/weather';
 import { CarView } from '../race/CarView';
@@ -268,6 +269,49 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.addChild(panel);
   }
 
+  /**
+   * Before the start: upgrade cards. Season decks come ready-made. Otherwise
+   * each player picks from a few random offers (or gets random ones), and
+   * bots pick their own.
+   */
+  private async pickUpgrades(): Promise<void> {
+    const mode = this.setup.upgrades ?? 'off';
+    const count = this.setup.upgradeCount ?? 2;
+    const rng = createRng(this.setup.seed * 13 + 5);
+    for (const car of this.race.cars) {
+      const own = this.setup.decks?.[car.name];
+      if (own) {
+        this.race.addUpgrades(car, own);
+        continue;
+      }
+      if (mode === 'off') continue;
+      const seat = this.seats.get(car.id)!;
+      const ids: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const offer = randomOffer(rng, this.race.f1, 3, 3, ids);
+        if (offer.length === 0) break;
+        if (seat.kind === 'bot') {
+          ids.push((seat.driver as Bot).chooseUpgrade(offer).id);
+        } else if (mode === 'random') {
+          ids.push(offer[0].id);
+        } else {
+          if (i === 0) {
+            await this.passTo(car);
+            await this.playmat.show(car, false);
+          }
+          const answer = await this.playmat.ask(
+            `Pick upgrade ${i + 1} of ${count}`,
+            offer.map((u) => `${u.name} (speed ${u.value}): ${u.text}`).join('\n'),
+            offer.map((u) => u.name),
+          );
+          ids.push((offer.find((u) => u.name === answer) ?? offer[0]).id);
+        }
+      }
+      this.race.addUpgrades(car, ids);
+    }
+    if (this.playmat.shownCar) await this.playmat.sync(false);
+  }
+
   /** Before the start: every player picks tires. Bots pick by personality. */
   private async pickStartingTires(): Promise<void> {
     for (const car of this.race.cars) {
@@ -327,6 +371,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   private async runRace(): Promise<void> {
     await this.camera.showAll(false);
+    await this.pickUpgrades();
     if (this.race.f1.tires) await this.pickStartingTires();
     await this.startLights();
     while (!this.race.isOver && !this.destroyed) {
@@ -572,6 +617,10 @@ export class RaceScreen extends Screen implements HumanSeat {
         break;
       case 'penalty':
         this.bubble(view, 'Penalty!', 0xff3b30);
+        break;
+      case 'upgrade':
+        this.bubble(view, `✨ ${event.name}`, 0x1fb5a8);
+        sound.play('boost');
         break;
       case 'crash':
         this.bubble(view, 'CRASH!', 0xff3b30);
