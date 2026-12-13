@@ -1,10 +1,12 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { SimpleBot } from '../../engine/bot';
+import { Bot, makeProfile } from '../../engine/bot';
+import { createRng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
 import { describeEvent, type RaceEvent } from '../../engine/log';
 import { Race } from '../../engine/race';
 import { botNames } from '../../engine/simulate';
-import { ease, tween, wait } from '../anim/tween';
+import { animationSettings, ease, tween, wait } from '../anim/tween';
+import { botSpeedFactor, saveSettings, settings, type BotSpeed } from '../settings';
 import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
@@ -30,6 +32,12 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly feed: Text;
   private readonly ghost = new Graphics();
   private feedLines: string[] = [];
+  private rowHeight = 24;
+  /** In hot seat: the human whose cards may be shown right now. */
+  private privateOwner: CarState | null = null;
+  private readonly curtain = new Container();
+  private activeCar: CarState | null = null;
+  private readonly speedButton: Button;
 
   constructor(readonly setup: RaceSetup) {
     super();
@@ -38,9 +46,10 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.race = new Race({ track: this.track.data, cars: names, laps: setup.laps, seed: setup.seed });
 
     const seats = new Map<number, Seat>();
+    const rng = createRng(setup.seed + 17);
     this.race.cars.forEach((car, i) => {
       const isHuman = i < setup.humans.length;
-      seats.set(car.id, isHuman ? { kind: 'human', seat: this } : { kind: 'bot', driver: new SimpleBot() });
+      seats.set(car.id, isHuman ? { kind: 'human', seat: this } : { kind: 'bot', driver: new Bot(makeProfile(setup.botSkill, rng), setup.seed * 31 + i) });
       const view = new CarView(this.track, carColors[i % carColors.length], car.name);
       view.place(car.distance, car.lane);
       view.highlighted = isHuman;
@@ -56,10 +65,11 @@ export class RaceScreen extends Screen implements HumanSeat {
 
     // Standings (top left) and a log of what just happened (top right).
     const hud = new Graphics();
-    hud.roundRect(12, 12, 250, 40 + this.race.cars.length * 24, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
+    this.rowHeight = this.race.cars.length > 12 ? 21 : 24;
+    hud.roundRect(12, 12, 300, 44 + this.race.cars.length * this.rowHeight, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     hud.roundRect(theme.designWidth - 452, 12, 440, 172, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     this.addChild(hud);
-    this.standings = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 17, fontWeight: '600', fill: theme.colors.text, lineHeight: 24 } });
+    this.standings = new Text({ text: '', style: { fontFamily: theme.font, fontSize: this.rowHeight - 7, fontWeight: '600', fill: theme.colors.text, lineHeight: this.rowHeight } });
     this.standings.position.set(26, 20);
     this.feed = new Text({
       text: '',
@@ -72,13 +82,70 @@ export class RaceScreen extends Screen implements HumanSeat {
     quit.position.set(theme.designWidth - 452 - 92, 14);
     const whole = new Button({ label: 'Whole track', width: 140, height: 36, fontSize: 16, center: true, onClick: () => this.camera.showAll() });
     whole.position.set(theme.designWidth - 452 - 92 - 152, 14);
-    this.addChild(quit, whole);
+    this.speedButton = new Button({ label: '', width: 190, height: 36, fontSize: 16, center: true, onClick: () => this.cycleBotSpeed() });
+    this.speedButton.position.set(theme.designWidth - 452 - 92 - 152 - 202, 14);
+    this.addChild(quit, whole, this.speedButton);
+    this.cycleBotSpeed(false);
 
     this.playmat = new Playmat(this.race);
     this.playmat.enableClicks();
     this.playmat.onPreview = (car, p) => this.drawGhost(car, p);
-    this.addChild(this.playmat);
+    this.addChild(this.playmat, this.curtain);
     this.refreshStandings();
+  }
+
+  private get hotSeat(): boolean {
+    return this.setup.humans.length > 1;
+  }
+
+  private cycleBotSpeed(step = true): void {
+    const order: BotSpeed[] = ['normal', 'fast', 'instant'];
+    if (step) {
+      settings.botSpeed = order[(order.indexOf(settings.botSpeed) + 1) % order.length];
+      saveSettings();
+    }
+    this.speedButton.label = `Bot turns: ${settings.botSpeed}`;
+    this.applySpeed();
+  }
+
+  private applySpeed(): void {
+    const bot = this.activeCar && !this.controller.isHuman(this.activeCar);
+    animationSettings.speed = settings.animationSpeed * (bot ? botSpeedFactor() : 1);
+  }
+
+  /**
+   * Hot seat: before a human sees their cards, cover the playmat and ask
+   * the right player to take the computer.
+   */
+  private async passTo(car: CarState): Promise<void> {
+    if (!this.hotSeat || this.privateOwner === car) {
+      this.privateOwner = car;
+      return;
+    }
+    this.playmat.visible = false;
+    const bg = new Graphics().rect(0, 0, theme.designWidth, theme.designHeight).fill({ color: 0x0b0e12, alpha: 0.94 });
+    const msg = new Text({
+      text: `Pass to ${car.name}`,
+      style: { fontFamily: theme.font, fontSize: 64, fontWeight: '900', fill: theme.colors.text },
+    });
+    msg.anchor.set(0.5);
+    msg.position.set(theme.designWidth / 2, 360);
+    const sub = new Text({
+      text: 'Everyone else, look away! Your cards are hidden until you press the button.',
+      style: { fontFamily: theme.font, fontSize: 24, fill: theme.colors.textDim },
+    });
+    sub.anchor.set(0.5);
+    sub.position.set(theme.designWidth / 2, 440);
+    this.curtain.addChild(bg, msg, sub);
+    await new Promise<void>((resolve) => {
+      const b = new Button({ label: `I'm ${car.name}`, primary: true, width: 320, center: true, onClick: resolve });
+      b.position.set((theme.designWidth - 320) / 2, 500);
+      this.curtain.addChild(b);
+    });
+    this.curtain.removeChildren().forEach((c) => c.destroy());
+    this.privateOwner = car;
+    await this.playmat.show(car, false);
+    this.playmat.visible = true;
   }
 
   onShow(): void {
@@ -104,6 +171,9 @@ export class RaceScreen extends Screen implements HumanSeat {
   // ---------------------------------------------------------------------
 
   async planTurn(car: CarState): Promise<{ gear: number; cardIds: number[] }> {
+    this.activeCar = car;
+    this.applySpeed();
+    await this.passTo(car);
     await this.focusOn(car);
     return this.playmat.plan(car);
   }
@@ -121,6 +191,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   async askDiscard(car: CarState): Promise<number[]> {
+    await this.passTo(car);
     return this.playmat.discard(car);
   }
 
@@ -129,8 +200,13 @@ export class RaceScreen extends Screen implements HumanSeat {
   // ---------------------------------------------------------------------
 
   async turnStarts(car: CarState): Promise<void> {
+    this.activeCar = car;
+    this.applySpeed();
     for (const [id, view] of this.cars) view.highlighted = id === car.id;
-    if (this.controller.isHuman(car)) await this.playmat.show(car);
+    if (this.controller.isHuman(car)) {
+      await this.passTo(car);
+      await this.playmat.show(car);
+    }
     else this.playmat.setStatus(`${car.name} is driving...`);
     await this.focusOn(car);
   }
@@ -231,10 +307,15 @@ export class RaceScreen extends Screen implements HumanSeat {
   private refreshStandings(): void {
     const race = this.race;
     const finished = race.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
-    const rows = [...finished, ...race.raceOrder()].map(
-      (c, i) => `${i + 1}. ${c.name}  ${c.finished ? '🏁' : `· L${race.lapOf(c)} · G${c.gear}`}`,
-    );
-    this.standings.text = `Round ${race.round} · ${race.laps} laps\n${rows.join('\n')}`;
+    const order = race.raceOrder();
+    const lead = order[0]?.distance ?? 0;
+    const rows = [...finished, ...order].map((c, i) => {
+      const me = c === this.activeCar ? '▶ ' : '';
+      if (c.finished) return `${me}${i + 1}. ${c.name}  🏁`;
+      const gap = i === finished.length ? 'Leader' : `-${lead - c.distance}`;
+      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}`;
+    });
+    this.standings.text = `Lap ${Math.min(race.laps, Math.max(1, ...order.map((c) => race.lapOf(c)), 1))}/${race.laps} · Round ${race.round}\n${rows.join('\n')}`;
   }
 
   private showResults(): void {

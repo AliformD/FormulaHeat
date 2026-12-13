@@ -3,7 +3,7 @@ import type { CarState, TurnInfo, TurnStep } from './car';
 import type { RaceEvent } from './log';
 import { createRng, type Rng } from './random';
 import { cooldownForGear, defaultRules, type RulesConfig } from './rules';
-import { cornersCrossed, spaceOf, type TrackData } from './track';
+import { cornersCrossed, spaceOf, type Corner, type TrackData } from './track';
 
 export interface RaceOptions {
   track: TrackData;
@@ -133,6 +133,20 @@ export class Race {
   /** Is this spot taken by a car (other than `ignore`)? */
   isSpotTaken(distance: number, lane: number, ignore?: CarState): boolean {
     return this.cars.some((c) => c !== ignore && !c.finished && c.distance === distance && c.lane === lane);
+  }
+
+  /**
+   * The speed a car may take a corner at without paying Heat.
+   * In base Heat this is just the printed speed. Later rules (tires,
+   * weather) change it here, so bots and the screen see the same number.
+   */
+  cornerLimit(_car: CarState, corner: Corner): number {
+    return corner.speed;
+  }
+
+  /** Heat a car would pay for the corners between two race distances, at a speed. */
+  heatForCorners(car: CarState, from: number, to: number, speed: number): number {
+    return cornersCrossed(this.track, from, to).reduce((sum, x) => sum + Math.max(0, speed - this.cornerLimit(car, x.corner)), 0);
   }
 
   /** The gears a car may shift to this turn: up or down 1 for free, 2 for Heat. */
@@ -313,7 +327,7 @@ export class Race {
   checkCorners(car: CarState): void {
     const turn = this.expectStep(car, 'corners');
     for (const crossing of cornersCrossed(this.track, turn.startDistance, car.distance)) {
-      const limit = crossing.corner.speed;
+      const limit = this.cornerLimit(car, crossing.corner);
       const over = Math.max(0, turn.speed - limit);
       if (over <= car.engine.length) {
         this.payHeat(car, over);
