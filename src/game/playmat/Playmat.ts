@@ -357,6 +357,11 @@ export class Playmat extends Container {
         const limits = preview.corners.map((c) => `${c.printed}→${c.limit}`).join(', ');
         lines.push(`Corner limit with ${compoundNames[car.tire.compound]}: ${limits}. Tires wear about ${Math.round(wear)}%.`);
       }
+      if (this.race.f1.ers && preview.corners.length > 0) {
+        const cfg = this.race.f1Config.ers;
+        const charge = preview.corners.reduce((s, c) => s + (preview.speed < c.printed ? cfg.chargeUnder : preview.speed === c.printed ? cfg.chargeAt : cfg.chargeOver), 0);
+        lines.push(charge > 0 ? `Braking charges the battery +${Math.min(charge, cfg.capacity - car.ers)}.` : 'Too fast to charge the battery.');
+      }
     }
     this.previewText.text = lines.join('\n');
     this.onPreview?.(car, cards.length > 0 ? preview : null);

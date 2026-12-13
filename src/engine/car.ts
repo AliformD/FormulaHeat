@@ -43,6 +43,8 @@ export interface CarState {
    * - 'inPit': reached the pit lane. Next turn is the pit turn (tires, deck refresh).
    */
   pitState: 'none' | 'inPit';
+  /** ERS battery units (0 to capacity). */
+  ers: number;
   /** Extra spaces on the next turn after leaving the pits (the pit exit boost). */
   exitBoost: number;
   /** 1 = winner. 0 = not finished yet. */
@@ -74,6 +76,8 @@ export interface TurnInfo {
   boostsUsed: number;
   slipstreamed: boolean;
   spunOut: boolean;
+  /** Used the ERS battery this turn. */
+  ersUsed: boolean;
   /** The player said "pit this turn". */
   pitting: boolean;
   /** This turn's move reached the pit entry, so the car is in the pit lane. */

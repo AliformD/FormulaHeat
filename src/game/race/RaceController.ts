@@ -10,6 +10,8 @@ export interface HumanSeat {
   choosePit(car: CarState): Promise<{ compound: Compound; refreshDeck: boolean }>;
   askBoost(car: CarState): Promise<boolean>;
   askSlipstream(car: CarState): Promise<boolean>;
+  /** Spend ERS battery for extra spaces? */
+  askErs(car: CarState, cost: number, spaces: number): Promise<boolean>;
   askDiscard(car: CarState): Promise<number[]>;
 }
 
@@ -98,6 +100,12 @@ export class RaceController {
         race.slipstream(car, false);
       }
       await this.flush();
+      const ers = race.ersOption(car);
+      if (ers) {
+        const yes = seat.kind === 'bot' ? (seat.driver.wantsErs?.(race, car) ?? false) : await seat.seat.askErs(car, ers.cost, ers.spaces);
+        if (yes) race.useErs(car);
+        await this.flush();
+      }
       race.checkCorners(car);
       await this.flush();
       const discards = seat.kind === 'bot' ? seat.driver.chooseDiscards(race, car) : await seat.seat.askDiscard(car);

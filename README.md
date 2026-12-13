@@ -33,6 +33,7 @@ engine what happens, then animate it.
 - **Phase 6:** five tracks: Riverside Park, Desert Mile, Harbour Streets, Alpine Ring and Coastline GP. See [docs/TRACKS.md](docs/TRACKS.md).
 - **Phase 7:** F1 rules part 1: tires (soft, medium, hard, intermediate, wet), tire wear from the printed corner speed, the danger zone, blowouts (limp into the pits if close, out if far), and the soft tire overtake. Pick your tires before the start. All numbers are in `src/data/rules/f1-rules.json`.
 - **Phase 8:** pit stops. Press **Pit: YES** while planning to turn into the pit lane (pit speed limit 2: each point over costs 1 Heat; extra movement is lost). Next turn you pick new tires and may shuffle your discard pile back into your deck, then drive out at the pit exit and get an exit boost next turn (soft +3, medium +2, hard +1). Every car must stop at least once or drops behind the cars that did. Bots plan their stops.
+- **Phase 9:** ERS battery (10 units, start with 4). Take a corner under its printed speed: +4. At it: +2. Over: nothing. Once a turn, after slipstream, you may deploy: right after a corner (your move went through one) it costs 2 for +3 spaces; anywhere else 5 for +4. Like slipstream, ERS spaces don't raise your speed for corners. Battery shows on the playmat and in the standings.
 
 ## Tools used
 

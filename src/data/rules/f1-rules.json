@@ -26,7 +26,9 @@
     "safetyCarPitTurnSpaces": 4
   },
   "ers": {
+    "_about": "ERS battery. Charge it by taking corners under (or at) their printed speed. Spend it once a turn for extra spaces (like slipstream: your speed for corners stays the same). Spending right after a corner is cheap.",
     "capacity": 10,
+    "start": 4,
     "chargeUnder": 4,
     "chargeAt": 2,
     "chargeOver": 0,

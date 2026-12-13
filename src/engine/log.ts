@@ -36,7 +36,9 @@ export type RaceEvent =
   | { type: 'pitLimit'; car: string; speed: number; heatPaid: number }
   | { type: 'pitStop'; car: string; compound: string; refreshed: boolean; to: number; lane: number }
   | { type: 'exitBoost'; car: string; spaces: number; to: number; lane: number }
-  | { type: 'penalty'; car: string; reason: string };
+  | { type: 'penalty'; car: string; reason: string }
+  | { type: 'ers'; car: string; spent: number; spaces: number; from: number; to: number; lane: number; battery: number }
+  | { type: 'ersCharge'; car: string; amount: number; battery: number };
 
 /** Turns one event into a line of plain English. Returns '' for events that don't need a line. */
 export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
@@ -101,6 +103,10 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return `🔧 ${e.car} pits: new ${e.compound} tires${e.refreshed ? ' and a fresh deck' : ''}. Back out at space ${sp(e.to)}.`;
     case 'exitBoost':
       return `${e.car} gets a pit exit boost: +${e.spaces} spaces.`;
+    case 'ers':
+      return `⚡ ${e.car} deploys ERS: ${e.spent} battery for +${e.spaces} spaces (${e.battery} left).`;
+    case 'ersCharge':
+      return `🔋 ${e.car} charges the battery +${e.amount} (now ${e.battery}).`;
     case 'penalty':
       return `⚠ ${e.car} gets a penalty: ${e.reason}.`;
   }
