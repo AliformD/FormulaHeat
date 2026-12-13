@@ -27,6 +27,8 @@ export interface TrackFile {
   startHeading?: number;
   /** Stuff drawn around the track. */
   scenery?: Scenery;
+  /** Pit stops every car must make here (leave out to use the rules file: 1). */
+  mandatoryStops?: number;
   /** True if this is one of the made-up number-only test tracks. */
   testOnly?: boolean;
 }
@@ -84,6 +86,7 @@ export function trackDataFromFile(file: TrackFile): TrackData {
     spaces: space,
     corners,
     pit: file.pit ? { entryAfterSpace: file.pit.entryAfterSpace, exitSpace: file.pit.exitSpace } : undefined,
+    mandatoryStops: file.mandatoryStops,
   };
 }
 

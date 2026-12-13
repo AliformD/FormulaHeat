@@ -49,8 +49,9 @@ const pages: { title: string; lines: string[] }[] = [
   {
     title: 'Pits, ERS and more',
     lines: [
-      'Pit: reach the pit entry at exactly speed 2. Next turn you change tires and refresh your deck.',
-      'Every car must pit at least once. Leaving the pits gives a speed boost.',
+      'Pit: press "Pit: YES" when planning. You stop at the pit entry (extra spaces are lost).',
+      'Pit speed limit is 2: each point faster costs 1 Heat. Next turn: new tires, maybe a fresh deck.',
+      'Every car must pit at least once (or drops behind). Leaving the pits gives a boost: soft +3.',
       'ERS battery (10 units): charge it by braking into corners, spend it for extra spaces.',
       'Weather: rain lowers corner limits. Check the forecast. Snow stops the race.',
       'Crashes and blowouts can bring out the safety car, which bunches everyone up.',

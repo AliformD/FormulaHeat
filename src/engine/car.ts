@@ -37,6 +37,14 @@ export interface CarState {
   tireSets: Record<Compound, number>;
   /** How many pit stops this car has made. */
   pitStops: number;
+  /**
+   * Pit stop progress:
+   * - 'none': on the track.
+   * - 'inPit': reached the pit lane. Next turn is the pit turn (tires, deck refresh).
+   */
+  pitState: 'none' | 'inPit';
+  /** Extra spaces on the next turn after leaving the pits (the pit exit boost). */
+  exitBoost: number;
   /** 1 = winner. 0 = not finished yet. */
   place: number;
 
@@ -66,8 +74,12 @@ export interface TurnInfo {
   boostsUsed: number;
   slipstreamed: boolean;
   spunOut: boolean;
+  /** The player said "pit this turn". */
+  pitting: boolean;
+  /** This turn's move reached the pit entry, so the car is in the pit lane. */
+  enteredPit: boolean;
   /** Which step of the turn we are at, so steps can't run in the wrong order. */
   step: TurnStep;
 }
 
-export type TurnStep = 'plan' | 'reveal' | 'react' | 'slipstream' | 'corners' | 'discard' | 'draw' | 'done';
+export type TurnStep = 'plan' | 'pit' | 'reveal' | 'react' | 'slipstream' | 'corners' | 'discard' | 'draw' | 'done';

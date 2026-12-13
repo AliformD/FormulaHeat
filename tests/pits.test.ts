@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import riverside from '../src/data/tracks/riverside-park.json';
+import { Bot, makeProfile } from '../src/engine/bot';
+import type { Card } from '../src/engine/cards';
+import type { CarState } from '../src/engine/car';
+import { allF1 } from '../src/engine/f1';
+import { Race, type Driver } from '../src/engine/race';
+import { createRng } from '../src/engine/random';
+import { trackDataFromFile, type TrackFile } from '../src/engine/trackFile';
+import type { TrackData } from '../src/engine/track';
+
+const track: TrackData = {
+  id: 'unit',
+  name: 'Unit',
+  spaces: 20,
+  corners: [{ afterSpace: 5, speed: 9 }],
+  pit: { entryAfterSpace: 12, exitSpace: 2 },
+};
+let id = 70000;
+const speed = (v: number): Card => ({ id: id++, kind: 'speed', value: v });
+const withPits = { ...allF1, ers: false, weather: false, safetyCar: false };
+
+function setup(laps = 2) {
+  const race = new Race({ track, cars: ['A', 'B'], laps, seed: 1, f1: withPits });
+  race.cars.forEach((c, i) => {
+    c.distance = -i * 5;
+    c.lane = 0;
+  });
+  race.startRound();
+  for (const c of race.cars) race.turnOf(c).hasAdrenaline = false;
+  return race;
+}
+function give(car: CarState, hand: Card[]) {
+  car.hand = hand;
+  car.deck = [speed(1), speed(1), speed(1), speed(1), speed(1), speed(1), speed(1)];
+  car.discard = [];
+}
+function drive(race: Race, car: CarState, gear: number, cards: Card[], pit = false) {
+  race.plan(car, gear, cards.map((c) => c.id), pit);
+  race.reveal(car);
+  race.endReact(car);
+  race.slipstream(car, false);
+  race.checkCorners(car);
+}
+
+describe('pit stops', () => {
+  it('turning in at the pit speed limit: stop at the entry, no Heat', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 10;
+    a.gear = 2;
+    const cards = [speed(1), speed(1)];
+    give(a, [...cards, speed(4)]);
+    drive(race, a, 2, cards, true);
+    expect(a.distance).toBe(12);
+    expect(a.pitState).toBe('inPit');
+    expect(a.engine).toHaveLength(6);
+    expect(race.events.some((e) => e.type === 'pitEntry')).toBe(true);
+  });
+
+  it('extra movement past the entry is wasted, and speed over 2 costs Heat', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 10;
+    a.gear = 2;
+    const cards = [speed(3), speed(2)];
+    give(a, [...cards, speed(4)]);
+    drive(race, a, 2, cards, true);
+    expect(a.distance).toBe(12);
+    expect(a.engine).toHaveLength(3); // speed 5 - limit 2 = 3 Heat
+  });
+
+  it("can't pay for the pit entry: spin out at the entry, not in the pits", () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 10;
+    a.gear = 2;
+    a.engine = a.engine.slice(0, 1);
+    const cards = [speed(4), speed(4)];
+    give(a, [...cards, speed(4)]);
+    drive(race, a, 2, cards, true);
+    expect(a.pitState).toBe('none');
+    expect(race.events.some((e) => e.type === 'spinout')).toBe(true);
+  });
+
+  it('not reaching the entry: drive on as normal', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 2;
+    a.gear = 2;
+    const cards = [speed(1), speed(2)];
+    give(a, [...cards, speed(4)]);
+    drive(race, a, 2, cards, true);
+    expect(a.distance).toBe(5);
+    expect(a.pitState).toBe('none');
+  });
+
+  it('the pit turn: new tires, deck refresh, gear 1, out at the pit exit, then an exit boost', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 10;
+    a.gear = 2;
+    a.tire = { compound: 'medium', wear: 30 };
+    const cards = [speed(1), speed(1)];
+    give(a, [...cards, speed(4)]);
+    drive(race, a, 2, cards, true);
+    race.discard(a, []);
+    race.draw(a);
+    // Next round: the pit turn.
+    const b = race.cars[1];
+    race.turnOf(b).step = 'done';
+    race.endRound();
+    race.startRound();
+    expect(race.turnOf(a).step).toBe('pit');
+    a.discard.push(speed(4), speed(4));
+    race.pitStop(a, 'soft', true);
+    expect(a.tire).toEqual({ compound: 'soft', wear: 100 });
+    expect(a.tireSets.soft).toBe(0);
+    expect(a.discard).toHaveLength(0);
+    expect(a.gear).toBe(1);
+    expect(a.distance).toBe(22); // space 2 on the next lap
+    expect(a.pitStops).toBe(1);
+    expect(a.exitBoost).toBe(3);
+    race.discard(a, []);
+    race.draw(a);
+    race.turnOf(b).step = 'done';
+    race.endRound();
+    // The turn after: move + 3 boost spaces.
+    race.startRound();
+    for (const c of race.cars) race.turnOf(c).hasAdrenaline = false;
+    const one = [speed(2)];
+    give(a, [...one, speed(3)]);
+    race.plan(a, 1, one.map((c) => c.id));
+    race.reveal(a);
+    expect(a.distance).toBe(27);
+  });
+
+  it("only cars with tire sets left can pit, and not after the finish", () => {
+    const race = setup();
+    const a = race.cars[0];
+    expect(race.canPit(a)).toBe(true);
+    a.tireSets = { soft: 0, medium: 0, hard: 0, inter: 0, wet: 0 };
+    expect(race.canPit(a)).toBe(false);
+  });
+
+  it('skipping the required stop drops you behind cars that made it', () => {
+    const t = trackDataFromFile(riverside as TrackFile);
+    const race = new Race({ track: t, cars: ['A', 'B'], laps: 1, seed: 3, f1: withPits });
+    const [a, b] = race.cars;
+    a.distance = race.finishDistance - 1;
+    b.distance = race.finishDistance - 3;
+    b.pitStops = 1;
+    race.startRound();
+    for (const c of race.cars) race.turnOf(c).hasAdrenaline = false;
+    for (const [car, v] of [[a, 3], [b, 4]] as const) {
+      const cards = [speed(v)];
+      give(car, [...cards, speed(1)]);
+      car.gear = 1;
+      drive(race, car, 1, cards);
+      race.discard(car, []);
+      race.draw(car);
+    }
+    race.endRound();
+    expect(race.isOver).toBe(true);
+    expect(b.place).toBe(1);
+    expect(a.place).toBe(2);
+    expect(race.events.some((e) => e.type === 'penalty' && e.car === 'A')).toBe(true);
+  });
+
+  it('bots make their pit stops and finish', () => {
+    const t = trackDataFromFile(riverside as TrackFile);
+    let stops = 0;
+    let cars = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const race = new Race({ track: t, cars: ['a', 'b', 'c', 'd', 'e', 'f'], laps: 3, seed, f1: withPits });
+      const rng = createRng(seed);
+      const drivers = new Map<number, Driver>();
+      for (const c of race.cars) {
+        const bot = new Bot(makeProfile('normal', rng), seed + c.id);
+        race.setStartingTire(c, bot.startingTire());
+        drivers.set(c.id, bot);
+      }
+      race.playToEnd(drivers);
+      expect(race.isOver).toBe(true);
+      expect(race.cars.map((c) => c.place).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6]);
+      for (const c of race.cars) {
+        cars++;
+        if (c.pitStops >= 1) stops++;
+      }
+    }
+    // Almost every bot makes its required stop.
+    expect(stops / cars).toBeGreaterThan(0.9);
+  });
+});

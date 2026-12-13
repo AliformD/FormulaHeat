@@ -41,7 +41,9 @@ export interface GearOption {
  */
 export interface Driver {
   /** Pick a gear and which cards to play (by card id). */
-  planTurn(race: Race, car: CarState): { gear: number; cardIds: number[] };
+  planTurn(race: Race, car: CarState): { gear: number; cardIds: number[]; pit?: boolean };
+  /** In the pits: which tires, and shuffle the discard pile back into the deck? */
+  choosePit?(race: Race, car: CarState): { compound: Compound; refreshDeck: boolean };
   /** After moving: pay Heat to flip for extra speed? */
   wantsBoost(race: Race, car: CarState): boolean;
   /** Next to or right behind a car: take the free spaces? */
@@ -113,6 +115,8 @@ export class Race {
         tire: { compound: 'medium', wear: 100 },
         tireSets: { soft: sets, medium: sets - 1, hard: sets, inter: rainSets, wet: rainSets },
         pitStops: 0,
+        pitState: 'none',
+        exitBoost: 0,
         place: 0,
         stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1 },
       };
@@ -164,7 +168,7 @@ export class Race {
 
   /** Is this spot taken by a car (other than `ignore`)? */
   isSpotTaken(distance: number, lane: number, ignore?: CarState): boolean {
-    return this.cars.some((c) => c !== ignore && this.isRacing(c) && c.distance === distance && c.lane === lane);
+    return this.cars.some((c) => c !== ignore && this.isRacing(c) && c.pitState === 'none' && c.distance === distance && c.lane === lane);
   }
 
   /**
@@ -241,15 +245,19 @@ export class Race {
         boostsUsed: 0,
         slipstreamed: false,
         spunOut: false,
-        step: skip ? 'done' : 'plan',
+        pitting: false,
+        enteredPit: false,
+        step: skip ? 'done' : car.pitState === 'inPit' ? 'pit' : 'plan',
       });
       if (skip) this.events.push({ type: 'skip', car: car.name, reason: 'in the pits' });
     }
   }
 
   /** Step 1: shift gears and pick cards (face down). */
-  plan(car: CarState, gear: number, cardIds: number[]): void {
+  plan(car: CarState, gear: number, cardIds: number[], pit = false): void {
     const turn = this.expectStep(car, 'plan');
+    if (pit && !this.canPit(car)) throw new Error(`${car.name} can't pit now.`);
+    turn.pitting = pit;
     const option = this.gearOptions(car).find((o) => o.gear === gear);
     if (!option) throw new Error(`${car.name} can't shift from gear ${car.gear} to gear ${gear}.`);
     if (cardIds.length !== gear) throw new Error(`In gear ${gear} you play exactly ${gear} cards. Got ${cardIds.length}.`);
@@ -295,6 +303,13 @@ export class Race {
     const blocked = this.moveCar(car, speed);
     this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, lane: car.lane, blocked });
 
+    if (car.exitBoost > 0) {
+      const spaces = car.exitBoost;
+      car.exitBoost = 0;
+      this.moveCar(car, spaces);
+      this.events.push({ type: 'exitBoost', car: car.name, spaces, to: car.distance, lane: car.lane });
+    }
+
     if (turn.hasAdrenaline) {
       turn.speed += this.rules.adrenaline.extraSpaces;
       car.lastSpeed = turn.speed;
@@ -323,7 +338,7 @@ export class Race {
   /** Can this car boost right now? */
   canBoost(car: CarState): boolean {
     const turn = this.turns.get(car.id);
-    return !!turn && turn.step === 'react' && turn.boostsUsed < this.rules.boostsPerTurn && car.engine.length >= this.rules.boostHeatCost;
+    return !!turn && turn.step === 'react' && !turn.enteredPit && turn.boostsUsed < this.rules.boostsPerTurn && car.engine.length >= this.rules.boostHeatCost;
   }
 
   /** Step 3b: pay Heat, flip cards until a speed card shows, add it to your speed and move. */
@@ -348,9 +363,9 @@ export class Race {
   /** Is there a car beside this car, or in the space right in front of it? */
   canSlipstream(car: CarState): boolean {
     const turn = this.turns.get(car.id);
-    if (!turn || turn.step !== 'slipstream' || turn.slipstreamed) return false;
+    if (!turn || turn.step !== 'slipstream' || turn.slipstreamed || turn.enteredPit) return false;
     return this.cars.some(
-      (o) => o !== car && this.isRacing(o) && (o.distance === car.distance || o.distance === car.distance + 1),
+      (o) => o !== car && this.isRacing(o) && o.pitState === 'none' && (o.distance === car.distance || o.distance === car.distance + 1),
     );
   }
 
@@ -390,7 +405,8 @@ export class Race {
       this.spinOut(car, crossing.lineAt, limit, turn.speed);
       break;
     }
-    if (this.f1.tires && car.tire.wear < this.f1Config.wear.blowoutBelow) this.blowout(car, turn.speed);
+    if (turn.enteredPit && !turn.spunOut) this.checkPitLimit(car);
+    if (this.f1.tires && car.tire.wear < this.f1Config.wear.blowoutBelow && car.pitState === 'none') this.blowout(car, turn.speed);
     turn.step = 'discard';
   }
 
@@ -441,6 +457,14 @@ export class Race {
       this.events.push({ type: 'finish', car: car.name, place: car.place, round: this.round });
     }
     this.crossedThisRound = [];
+    // Race over: cars that skipped a required pit stop drop behind everyone who made theirs.
+    if (this.isOver && this.requiredStops > 0) {
+      const finishers = this.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
+      const legal = finishers.filter((c) => c.pitStops >= this.requiredStops);
+      const cheats = finishers.filter((c) => c.pitStops < this.requiredStops);
+      [...legal, ...cheats].forEach((c, i) => (c.place = i + 1));
+      for (const c of cheats) this.events.push({ type: 'penalty', car: c.name, reason: `no pit stop (must make ${this.requiredStops})` });
+    }
     // Race over: cars that went out get the places after the finishers.
     if (this.isOver) {
       const outCars = this.cars.filter((c) => c.out && !c.place).sort((a, b) => b.distance - a.distance);
@@ -454,14 +478,21 @@ export class Race {
     const order = this.raceOrder();
     // Everyone plans first, face down, before anyone moves.
     for (const car of order) {
-      if (this.turnOf(car).step === 'done') continue;
+      if (this.turnOf(car).step !== 'plan') continue;
       const choice = this.driverOf(drivers, car).planTurn(this, car);
-      this.plan(car, choice.gear, choice.cardIds);
+      this.plan(car, choice.gear, choice.cardIds, choice.pit ?? false);
     }
     // Then cars move one at a time, leader first.
     for (const car of order) {
       if (this.turnOf(car).step === 'done' || !this.isRacing(car)) continue;
       const driver = this.driverOf(drivers, car);
+      if (this.turnOf(car).step === 'pit') {
+        const choice = driver.choosePit?.(this, car) ?? { compound: this.bestSetLeft(car), refreshDeck: false };
+        this.pitStop(car, choice.compound, choice.refreshDeck);
+        this.discard(car, driver.chooseDiscards(this, car));
+        this.draw(car);
+        continue;
+      }
       this.reveal(car);
       this.cooldown(car);
       if (this.canBoost(car) && driver.wantsBoost(this, car)) this.boost(car);
@@ -530,14 +561,103 @@ export class Race {
     this.events.push({ type: 'out', car: car.name, reason: 'blowout' });
   }
 
-  /** Limp to the pit entry, then sit out a turn while the crew fits new tires. */
+  /** Limp to the pit entry. The next turn is spent in the pits (a pit stop). */
   protected limpToPits(car: CarState, away: number): void {
     car.distance += away;
-    car.lane = this.isSpotTaken(car.distance, 0, car) ? 1 : 0;
     this.events.push({ type: 'limp', car: car.name, to: car.distance, lane: car.lane });
+    if (this.f1.pits) {
+      car.pitState = 'inPit';
+      return;
+    }
+    // No pit rules: just sit out a turn and get new tires.
     car.skipTurns = 1;
     this.fitTires(car, this.bestSetLeft(car));
   }
+
+  /** How many pit stops every car must make in this race. */
+  get requiredStops(): number {
+    if (!this.f1.pits || !this.track.pit) return 0;
+    return this.track.mandatoryStops ?? this.f1Config.pits.mandatoryStops;
+  }
+
+  /** Tire sets a car has left, of any kind. */
+  setsLeft(car: CarState): number {
+    return Object.values(car.tireSets).reduce((a, b) => a + b, 0);
+  }
+
+  /** May this car say "pit this turn"? */
+  canPit(car: CarState): boolean {
+    return this.f1.pits && !!this.track.pit && car.pitState === 'none' && this.setsLeft(car) > 0 && car.distance < this.finishDistance;
+  }
+
+  /**
+   * The pit lane has a speed limit (2). Entering faster costs 1 Heat for
+   * each point over, like a corner. Can't pay: spin out at the pit entry
+   * (you don't get in).
+   */
+  private checkPitLimit(car: CarState): void {
+    const turn = this.turnOf(car);
+    const limit = this.f1Config.pits.entrySpeed;
+    const over = Math.max(0, turn.speed - limit);
+    if (over <= car.engine.length) {
+      this.payHeat(car, over);
+      this.events.push({ type: 'pitLimit', car: car.name, speed: turn.speed, heatPaid: over });
+      return;
+    }
+    car.pitState = 'none';
+    turn.enteredPit = false;
+    this.spinOut(car, car.distance, limit, turn.speed);
+  }
+
+  /** Where the pit exit is, as race distance, for a car in the pit lane. */
+  pitExitDistance(car: CarState): number {
+    const pit = this.track.pit!;
+    const n = this.track.spaces;
+    const away = (((pit.exitSpace - spaceOf(this.track, car.distance)) % n) + n) % n;
+    return car.distance + (away === 0 ? n : away);
+  }
+
+  /** Can a car fit this tire set now? */
+  hasSet(car: CarState, compound: Compound): boolean {
+    return car.tireSets[compound] > 0;
+  }
+
+  /**
+   * The pit turn: new tires, and you may shuffle your discard pile back into
+   * your deck (Heat cards in it come back into the deck too). Then you drive
+   * out of the pit lane, back onto the track at the pit exit.
+   */
+  pitStop(car: CarState, compound: Compound, refreshDeck: boolean): void {
+    const turn = this.expectStep(car, 'pit');
+    if (!this.hasSet(car, compound)) compound = this.bestSetLeft(car);
+    this.fitTires(car, compound);
+    if (refreshDeck && car.discard.length > 0) {
+      car.deck = this.rng.shuffle([...car.deck, ...car.discard]);
+      car.discard = [];
+    }
+    car.pitStops++;
+    car.pitState = 'none';
+    car.gear = 1;
+    // Back on track at the pit exit (or the closest free spot behind it).
+    let d = this.pitExitDistance(car) + (this.pitExitExtra?.(car) ?? 0);
+    let placed = false;
+    while (!placed) {
+      for (const lane of [1, 0]) {
+        if (!placed && !this.isSpotTaken(d, lane, car)) {
+          car.distance = d;
+          car.lane = lane;
+          placed = true;
+        }
+      }
+      d--;
+    }
+    car.exitBoost = this.f1Config.tires[compound].pitExitBoost;
+    this.events.push({ type: 'pitStop', car: car.name, compound, refreshed: refreshDeck, to: car.distance, lane: car.lane });
+    turn.step = 'discard';
+  }
+
+  /** Extra spaces out of the pits (the safety car rules use this). */
+  protected pitExitExtra?: (car: CarState) => number;
 
   /** The tire set a crew grabs when there's no time to choose: the hardest dry set left. */
   bestSetLeft(car: CarState): Compound {
@@ -565,7 +685,20 @@ export class Race {
    * behind it. Returns true if the car was blocked.
    */
   private moveCar(car: CarState, spaces: number): boolean {
+    if (car.pitState !== 'none') return false; // In the pit lane: no more moving this turn.
     const target = car.distance + spaces;
+    const turn = this.turns.get(car.id);
+    if (turn?.pitting) {
+      const away = this.spacesToPitEntry(car);
+      if (away !== null && away <= spaces) {
+        // Reached the pit entry. Any extra movement is wasted.
+        car.distance += away;
+        car.pitState = 'inPit';
+        turn.enteredPit = true;
+        this.events.push({ type: 'pitEntry', car: car.name, to: car.distance, speed: turn.speed });
+        return false;
+      }
+    }
     if (this.tryOvertake(car, target)) return false;
     for (let d = target; d > car.distance; d--) {
       for (const lane of [0, 1]) {

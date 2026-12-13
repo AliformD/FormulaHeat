@@ -60,6 +60,25 @@ export class TrackView extends Container {
     return carPose(this.geometry, distance, lane);
   }
 
+  /**
+   * A point along the pit lane: t = 0 at the entry, t = 1 at the exit.
+   * Null if this track has no pit lane.
+   */
+  pitPose(t: number): Pose | null {
+    const pit = this.file.pit;
+    if (!pit) return null;
+    const geo = this.geometry;
+    const side = pit.side === 'right' ? 1 : -1;
+    const away = TRACK_WIDTH / 2 + 46;
+    const from = pathDistanceOfSpace(geo, pit.entryAfterSpace + 1);
+    let to = pathDistanceOfSpace(geo, pit.exitSpace);
+    if (to <= from) to += geo.length;
+    const ramp = Math.min(70, (to - from) / 4);
+    const d = from + (to - from) * Math.max(0, Math.min(1, t));
+    const fade = Math.max(0, Math.min(1, (d - from) / ramp, (to - d) / ramp));
+    return besideTrack(geo, d, side, away * fade + (TRACK_WIDTH / 4) * (1 - fade));
+  }
+
   /** A box around the whole track, with some room around it. */
   get worldBounds(): { x: number; y: number; width: number; height: number } {
     const b = this.geometry.bounds;
