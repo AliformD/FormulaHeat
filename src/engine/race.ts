@@ -1,0 +1,512 @@
+import { CardMaker, cardName, isDiscardable, isFlipTarget, isPlayable, type Card } from './cards';
+import type { CarState, TurnInfo, TurnStep } from './car';
+import type { RaceEvent } from './log';
+import { createRng, type Rng } from './random';
+import { cooldownForGear, defaultRules, type RulesConfig } from './rules';
+import { cornersCrossed, spaceOf, type TrackData } from './track';
+
+export interface RaceOptions {
+  track: TrackData;
+  /** Car names, in starting grid order (first = pole position). */
+  cars: string[];
+  laps: number;
+  /** Same seed = same shuffles = the same race. */
+  seed: number;
+  rules?: RulesConfig;
+}
+
+/** A gear the car may pick this turn, and the Heat it costs to get there. */
+export interface GearOption {
+  gear: number;
+  heatCost: number;
+}
+
+/**
+ * Makes decisions for one car. A bot is a Driver. Later, a human player on
+ * the playmat will be a Driver too. Like a C# interface.
+ */
+export interface Driver {
+  /** Pick a gear and which cards to play (by card id). */
+  planTurn(race: Race, car: CarState): { gear: number; cardIds: number[] };
+  /** After moving: pay Heat to flip for extra speed? */
+  wantsBoost(race: Race, car: CarState): boolean;
+  /** Next to or right behind a car: take the free spaces? */
+  wantsSlipstream(race: Race, car: CarState): boolean;
+  /** Which cards to throw away before drawing (by card id). */
+  chooseDiscards(race: Race, car: CarState): number[];
+}
+
+/**
+ * The race and all its rules.
+ *
+ * One round = every car takes one turn. A turn has these steps, in order:
+ *   1. plan       (shift gears, pick cards face down: everyone does this first)
+ *   2. reveal     (show cards, Stress flips, move)
+ *      adrenaline (cars at the back: +1 space, +1 cooldown)
+ *   3. react      (cooldown, boost)
+ *   4. slipstream
+ *   5. corners    (pay Heat for going too fast, or spin out)
+ *   6. discard
+ *   7. draw       (fill your hand back up)
+ *
+ * Steps 2 to 7 are played one car at a time, leader first.
+ */
+export class Race {
+  readonly track: TrackData;
+  readonly rules: RulesConfig;
+  readonly laps: number;
+  readonly cars: CarState[] = [];
+  readonly events: RaceEvent[] = [];
+  round = 0;
+
+  private readonly rng: Rng;
+  private readonly cardMaker = new CardMaker();
+  private readonly turns = new Map<number, TurnInfo>();
+  private finishedCount = 0;
+  /** Cars that crossed the finish this round. They get places when the round ends. */
+  private crossedThisRound: CarState[] = [];
+
+  constructor(options: RaceOptions) {
+    this.track = options.track;
+    this.rules = options.rules ?? defaultRules;
+    this.laps = options.laps;
+    this.rng = createRng(options.seed);
+
+    options.cars.forEach((name, i) => {
+      // Start grid: two cars per space, behind the finish line.
+      const car: CarState = {
+        id: i + 1,
+        name,
+        distance: -1 - Math.floor(i / 2),
+        lane: i % 2,
+        gear: this.rules.startingGear,
+        deck: [],
+        hand: [],
+        discard: [],
+        engine: [],
+        played: [],
+        finished: false,
+        place: 0,
+        stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0 },
+      };
+      const startCards = [
+        ...this.cardMaker.makeMany(this.rules.startingDeck),
+        ...this.cardMaker.makeMany([{ kind: 'stress', value: 0, count: this.rules.startingStress }]),
+      ];
+      car.deck = this.rng.shuffle(startCards);
+      car.engine = this.cardMaker.makeMany([{ kind: 'heat', value: 0, count: this.rules.engineHeat }]);
+      this.cars.push(car);
+      this.drawUpTo(car, this.rules.handSize);
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Looking at the race
+  // ---------------------------------------------------------------------
+
+  get isOver(): boolean {
+    return this.cars.every((c) => c.finished);
+  }
+
+  /** Where the finish is, as race distance. */
+  get finishDistance(): number {
+    return this.laps * this.track.spaces;
+  }
+
+  /** Cars still racing, leader first. On the same space, the racing line (lane 0) is ahead. */
+  raceOrder(): CarState[] {
+    return this.cars.filter((c) => !c.finished).sort((a, b) => b.distance - a.distance || a.lane - b.lane);
+  }
+
+  /** The turn info for a car this round. */
+  turnOf(car: CarState): TurnInfo {
+    const turn = this.turns.get(car.id);
+    if (!turn) throw new Error(`${car.name} has no turn this round. Call startRound() first.`);
+    return turn;
+  }
+
+  /** The lap a car is on (1 = first lap). */
+  lapOf(car: CarState): number {
+    return Math.min(this.laps, Math.max(1, Math.floor(car.distance / this.track.spaces) + 1));
+  }
+
+  /** Is this spot taken by a car (other than `ignore`)? */
+  isSpotTaken(distance: number, lane: number, ignore?: CarState): boolean {
+    return this.cars.some((c) => c !== ignore && !c.finished && c.distance === distance && c.lane === lane);
+  }
+
+  /** The gears a car may shift to this turn: up or down 1 for free, 2 for Heat. */
+  gearOptions(car: CarState): GearOption[] {
+    const options: GearOption[] = [];
+    const playable = car.hand.filter(isPlayable).length;
+    for (let gear = 1; gear <= this.rules.highestGear; gear++) {
+      const jump = Math.abs(gear - car.gear);
+      if (jump > 2) continue;
+      const heatCost = jump === 2 ? this.rules.heatToShiftTwoGears : 0;
+      if (heatCost > car.engine.length) continue;
+      if (gear > playable) continue;
+      options.push({ gear, heatCost });
+    }
+    // Stuck: not enough playable cards for any gear you can reach. Then you
+    // drop one gear for free and fill the missing cards with Heat cards (worth 0).
+    // (Our own rule for a rare case. Easy to change.)
+    if (options.length === 0) options.push({ gear: Math.max(1, car.gear - 1), heatCost: 0 });
+    return options;
+  }
+
+  // ---------------------------------------------------------------------
+  // Running a round
+  // ---------------------------------------------------------------------
+
+  /** Starts a new round: works out who gets adrenaline and opens a turn for every car. */
+  startRound(): void {
+    if (this.isOver) throw new Error('The race is over.');
+    this.round++;
+    this.turns.clear();
+    this.crossedThisRound = [];
+    this.events.push({ type: 'round', round: this.round });
+
+    const order = this.raceOrder();
+    const backCount = this.cars.length >= 5 ? this.rules.adrenaline.lastCars5OrMore : this.rules.adrenaline.lastCarsUnder5Cars;
+    const atTheBack = order.length > 1 ? new Set(order.slice(-backCount)) : new Set<CarState>();
+
+    for (const car of order) {
+      this.turns.set(car.id, {
+        startDistance: car.distance,
+        plannedCards: [],
+        speed: 0,
+        hasAdrenaline: atTheBack.has(car),
+        cooldownLeft: 0,
+        boostsUsed: 0,
+        slipstreamed: false,
+        spunOut: false,
+        step: 'plan',
+      });
+    }
+  }
+
+  /** Step 1: shift gears and pick cards (face down). */
+  plan(car: CarState, gear: number, cardIds: number[]): void {
+    const turn = this.expectStep(car, 'plan');
+    const option = this.gearOptions(car).find((o) => o.gear === gear);
+    if (!option) throw new Error(`${car.name} can't shift from gear ${car.gear} to gear ${gear}.`);
+    if (cardIds.length !== gear) throw new Error(`In gear ${gear} you play exactly ${gear} cards. Got ${cardIds.length}.`);
+    if (new Set(cardIds).size !== cardIds.length) throw new Error('The same card was picked twice.');
+
+    const cards = cardIds.map((id) => {
+      const card = car.hand.find((c) => c.id === id);
+      if (!card) throw new Error(`${car.name} doesn't have card ${id} in hand.`);
+      return card;
+    });
+    // Heat cards can only be played to fill a gap when you don't have enough other cards.
+    const playableInHand = car.hand.filter(isPlayable).length;
+    const heatPlayed = cards.filter((c) => !isPlayable(c)).length;
+    if (heatPlayed > Math.max(0, gear - playableInHand)) throw new Error('Heat cards can\'t be played.');
+
+    const fromGear = car.gear;
+    this.payHeat(car, option.heatCost);
+    car.gear = gear;
+    car.hand = car.hand.filter((c) => !cardIds.includes(c.id));
+    turn.plannedCards = cards;
+    turn.step = 'reveal';
+    this.events.push({ type: 'plan', car: car.name, fromGear, gear, shiftHeat: option.heatCost, cards: cards.map(cardName) });
+  }
+
+  /** Step 2: show the cards, resolve Stress, add up speed, move. Then adrenaline. */
+  reveal(car: CarState): void {
+    const turn = this.expectStep(car, 'reveal');
+    let speed = 0;
+    for (const card of turn.plannedCards) {
+      car.played.push(card);
+      if (card.kind === 'stress') {
+        const found = this.flipForSpeed(car);
+        this.events.push({ type: 'stress', car: car.name, flipped: found.flipped, got: found.value });
+        speed += found.value;
+      } else if (card.kind !== 'heat') {
+        speed += card.value;
+      }
+    }
+    turn.speed = speed;
+
+    const from = car.distance;
+    const blocked = this.moveCar(car, speed);
+    this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, blocked });
+
+    if (turn.hasAdrenaline) {
+      turn.speed += this.rules.adrenaline.extraSpaces;
+      this.moveCar(car, this.rules.adrenaline.extraSpaces);
+      this.events.push({ type: 'adrenaline', car: car.name, to: car.distance });
+    }
+
+    turn.cooldownLeft = cooldownForGear(this.rules, car.gear) + (turn.hasAdrenaline ? this.rules.adrenaline.extraCooldown : 0);
+    turn.step = 'react';
+  }
+
+  /** Step 3a: move Heat cards from your hand back to the engine. Returns how many were cooled. */
+  cooldown(car: CarState, amount?: number): number {
+    const turn = this.expectStep(car, 'react');
+    const heatInHand = car.hand.filter((c) => c.kind === 'heat');
+    const n = Math.min(amount ?? turn.cooldownLeft, turn.cooldownLeft, heatInHand.length);
+    if (n <= 0) return 0;
+    const cooled = heatInHand.slice(0, n);
+    car.hand = car.hand.filter((c) => !cooled.includes(c));
+    car.engine.push(...cooled);
+    turn.cooldownLeft -= n;
+    this.events.push({ type: 'cooldown', car: car.name, amount: n });
+    return n;
+  }
+
+  /** Can this car boost right now? */
+  canBoost(car: CarState): boolean {
+    const turn = this.turns.get(car.id);
+    return !!turn && turn.step === 'react' && turn.boostsUsed < this.rules.boostsPerTurn && car.engine.length >= this.rules.boostHeatCost;
+  }
+
+  /** Step 3b: pay Heat, flip cards until a speed card shows, add it to your speed and move. */
+  boost(car: CarState): void {
+    const turn = this.expectStep(car, 'react');
+    if (!this.canBoost(car)) throw new Error(`${car.name} can't boost now.`);
+    this.payHeat(car, this.rules.boostHeatCost);
+    turn.boostsUsed++;
+    car.stats.boosts++;
+    const found = this.flipForSpeed(car);
+    turn.speed += found.value;
+    this.moveCar(car, found.value);
+    this.events.push({ type: 'boost', car: car.name, flipped: found.flipped, got: found.value, speed: turn.speed, to: car.distance });
+  }
+
+  /** Ends the react step. */
+  endReact(car: CarState): void {
+    this.expectStep(car, 'react').step = 'slipstream';
+  }
+
+  /** Is there a car beside this car, or in the space right in front of it? */
+  canSlipstream(car: CarState): boolean {
+    const turn = this.turns.get(car.id);
+    if (!turn || turn.step !== 'slipstream' || turn.slipstreamed) return false;
+    return this.cars.some(
+      (o) => o !== car && !o.finished && (o.distance === car.distance || o.distance === car.distance + 1),
+    );
+  }
+
+  /** Step 4: move extra spaces for free. Does NOT add to your speed for corners. */
+  slipstream(car: CarState, take: boolean): void {
+    const turn = this.expectStep(car, 'slipstream');
+    if (take) {
+      if (!this.canSlipstream(car)) throw new Error(`${car.name} has no car to slipstream.`);
+      const from = car.distance;
+      this.moveCar(car, this.rules.slipstreamSpaces);
+      turn.slipstreamed = true;
+      if (car.distance > from) {
+        car.stats.slipstreams++;
+        this.events.push({ type: 'slipstream', car: car.name, from, to: car.distance });
+      }
+    }
+    turn.step = 'corners';
+  }
+
+  /**
+   * Step 5: check every corner line crossed this turn, in order.
+   * Too fast = pay 1 Heat for each point over the limit.
+   * Can't pay = spin out.
+   */
+  checkCorners(car: CarState): void {
+    const turn = this.expectStep(car, 'corners');
+    for (const crossing of cornersCrossed(this.track, turn.startDistance, car.distance)) {
+      const limit = crossing.corner.speed;
+      const over = Math.max(0, turn.speed - limit);
+      if (over <= car.engine.length) {
+        this.payHeat(car, over);
+        this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over });
+        continue;
+      }
+      this.spinOut(car, crossing.lineAt, limit, turn.speed);
+      break;
+    }
+    turn.step = 'discard';
+  }
+
+  /** Step 6: played cards go to the discard pile, and you may throw away cards from your hand. */
+  discard(car: CarState, cardIds: number[] = []): void {
+    const turn = this.expectStep(car, 'discard');
+    car.discard.push(...car.played);
+    car.played = [];
+    const thrown = car.hand.filter((c) => cardIds.includes(c.id));
+    if (thrown.some((c) => !isDiscardable(c))) throw new Error('Heat and Stress cards can\'t be discarded.');
+    car.hand = car.hand.filter((c) => !thrown.includes(c));
+    car.discard.push(...thrown);
+    if (thrown.length > 0) this.events.push({ type: 'discard', car: car.name, cards: thrown.map(cardName) });
+    turn.step = 'draw';
+  }
+
+  /** Step 7: draw back up to a full hand. Then the turn is over. */
+  draw(car: CarState): void {
+    const turn = this.expectStep(car, 'draw');
+    this.drawUpTo(car, this.rules.handSize);
+    turn.step = 'done';
+
+    // Lap and finish messages.
+    const startLap = Math.floor(turn.startDistance / this.track.spaces);
+    const nowLap = Math.floor(car.distance / this.track.spaces);
+    if (car.distance >= this.finishDistance && turn.startDistance < this.finishDistance) {
+      this.crossedThisRound.push(car);
+    } else if (nowLap > startLap && nowLap >= 1) {
+      this.events.push({ type: 'lap', car: car.name, lap: nowLap + 1, of: this.laps });
+    }
+  }
+
+  /** Ends the round. Cars that crossed the line get their places (furthest past the line first). */
+  endRound(): void {
+    for (const car of this.raceOrder()) {
+      const turn = this.turns.get(car.id);
+      if (turn && turn.step !== 'done') throw new Error(`${car.name} hasn't finished their turn.`);
+    }
+    const finishers = [...this.crossedThisRound].sort((a, b) => b.distance - a.distance || a.lane - b.lane);
+    for (const car of finishers) {
+      car.finished = true;
+      car.place = ++this.finishedCount;
+      this.events.push({ type: 'finish', car: car.name, place: car.place, round: this.round });
+    }
+    this.crossedThisRound = [];
+  }
+
+  /** Plays a whole round, asking each car's driver for its choices. */
+  playRound(drivers: Map<number, Driver>): void {
+    this.startRound();
+    const order = this.raceOrder();
+    // Everyone plans first, face down, before anyone moves.
+    for (const car of order) {
+      const choice = this.driverOf(drivers, car).planTurn(this, car);
+      this.plan(car, choice.gear, choice.cardIds);
+    }
+    // Then cars move one at a time, leader first.
+    for (const car of order) {
+      const driver = this.driverOf(drivers, car);
+      this.reveal(car);
+      this.cooldown(car);
+      if (this.canBoost(car) && driver.wantsBoost(this, car)) this.boost(car);
+      this.endReact(car);
+      this.slipstream(car, this.canSlipstream(car) && driver.wantsSlipstream(this, car));
+      this.checkCorners(car);
+      this.discard(car, driver.chooseDiscards(this, car));
+      this.draw(car);
+    }
+    this.endRound();
+  }
+
+  /** Plays rounds until every car has finished (or a safety limit is hit). */
+  playToEnd(drivers: Map<number, Driver>, maxRounds = 500): void {
+    while (!this.isOver && this.round < maxRounds) this.playRound(drivers);
+  }
+
+  // ---------------------------------------------------------------------
+  // Helpers used by the steps above
+  // ---------------------------------------------------------------------
+
+  private driverOf(drivers: Map<number, Driver>, car: CarState): Driver {
+    const driver = drivers.get(car.id);
+    if (!driver) throw new Error(`No driver for ${car.name}.`);
+    return driver;
+  }
+
+  private expectStep(car: CarState, step: TurnStep): TurnInfo {
+    const turn = this.turnOf(car);
+    if (turn.step !== step) throw new Error(`${car.name} is at step "${turn.step}", not "${step}".`);
+    return turn;
+  }
+
+  /** Pay Heat: move Heat cards from the engine to the discard pile. */
+  private payHeat(car: CarState, amount: number): void {
+    if (amount > car.engine.length) throw new Error(`${car.name} can't pay ${amount} Heat.`);
+    for (let i = 0; i < amount; i++) car.discard.push(car.engine.pop()!);
+    car.stats.heatPaid += amount;
+  }
+
+  /**
+   * Move forward up to `spaces`. You can drive past other cars, but if your
+   * final space is full (both lanes taken), you stop in the closest free spot
+   * behind it. Returns true if the car was blocked.
+   */
+  private moveCar(car: CarState, spaces: number): boolean {
+    const target = car.distance + spaces;
+    for (let d = target; d > car.distance; d--) {
+      for (const lane of [0, 1]) {
+        if (!this.isSpotTaken(d, lane, car)) {
+          car.distance = d;
+          car.lane = lane;
+          return d !== target;
+        }
+      }
+    }
+    return spaces > 0; // Every space ahead was full: the car stays put.
+  }
+
+  /** Spin out: back to the space before the corner, gear 1, Stress cards into your hand. */
+  private spinOut(car: CarState, lineAt: number, limit: number, speed: number): void {
+    const turn = this.turnOf(car);
+    // Find a free spot, starting at the space just before the corner line.
+    let d = lineAt;
+    let placed = false;
+    while (!placed) {
+      for (const lane of [0, 1]) {
+        if (!placed && !this.isSpotTaken(d, lane, car)) {
+          car.distance = d;
+          car.lane = lane;
+          placed = true;
+        }
+      }
+      d--;
+    }
+    const s = this.rules.spinOutStress;
+    const stress = car.gear >= s.highGearFrom ? s.highGears : s.lowGears;
+    car.hand.push(...this.cardMaker.makeMany([{ kind: 'stress', value: 0, count: stress }]));
+    car.gear = 1;
+    car.stats.spinOuts++;
+    turn.spunOut = true;
+    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance });
+  }
+
+  /** Take the top card of the deck. If the deck is empty, shuffle the discard pile into a new deck first. */
+  private takeTopCard(car: CarState): Card | undefined {
+    if (car.deck.length === 0 && car.discard.length > 0) {
+      this.events.push({ type: 'reshuffle', car: car.name, cards: car.discard.length });
+      car.deck = this.rng.shuffle(car.discard);
+      car.discard = [];
+    }
+    return car.deck.pop();
+  }
+
+  /**
+   * Flip cards from the deck until a speed card (1 to 4) shows.
+   * Used by Stress cards and Boost. The other flipped cards go to the discard pile.
+   * The speed card stays on the table with your played cards.
+   */
+  private flipForSpeed(car: CarState): { value: number; flipped: string[] } {
+    const flipped: string[] = [];
+    // A safety limit, so a deck with no speed cards can't loop forever.
+    for (let tries = 0; tries < 100; tries++) {
+      const card = this.takeTopCard(car);
+      if (!card) break;
+      flipped.push(cardName(card));
+      if (isFlipTarget(card)) {
+        car.played.push(card);
+        return { value: card.value, flipped };
+      }
+      car.discard.push(card);
+    }
+    return { value: 0, flipped: flipped.length ? flipped : ['nothing'] };
+  }
+
+  private drawUpTo(car: CarState, size: number): void {
+    while (car.hand.length < size) {
+      const card = this.takeTopCard(car);
+      if (!card) break;
+      car.hand.push(card);
+    }
+  }
+}
+
+/** The space number (0 to spaces-1) of a car, for showing to players. */
+export function carSpace(race: Race, car: CarState): number {
+  return spaceOf(race.track, car.distance);
+}

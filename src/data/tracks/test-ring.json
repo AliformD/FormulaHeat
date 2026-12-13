@@ -1,0 +1,12 @@
+{
+  "_about": "A test track made only of numbers (no drawing yet). Original layout, made up for testing.",
+  "id": "test-ring",
+  "name": "Test Ring",
+  "spaces": 48,
+  "corners": [
+    { "afterSpace": 9, "speed": 4 },
+    { "afterSpace": 18, "speed": 2 },
+    { "afterSpace": 27, "speed": 5 },
+    { "afterSpace": 38, "speed": 3 }
+  ]
+}

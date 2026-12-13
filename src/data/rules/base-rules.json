@@ -1,0 +1,29 @@
+{
+  "_about": "Numbers for the base board game rules. Change a number here to change the rule. No code needed.",
+  "handSize": 7,
+  "startingGear": 1,
+  "highestGear": 4,
+  "engineHeat": 6,
+  "startingStress": 3,
+  "startingDeck": [
+    { "kind": "speed", "value": 1, "count": 3 },
+    { "kind": "speed", "value": 2, "count": 3 },
+    { "kind": "speed", "value": 3, "count": 3 },
+    { "kind": "speed", "value": 4, "count": 3 },
+    { "kind": "upgrade", "value": 0, "count": 1 },
+    { "kind": "upgrade", "value": 5, "count": 1 },
+    { "kind": "heat", "value": 0, "count": 1 }
+  ],
+  "cooldownByGear": { "1": 3, "2": 1, "3": 0, "4": 0 },
+  "heatToShiftTwoGears": 1,
+  "boostHeatCost": 1,
+  "boostsPerTurn": 1,
+  "slipstreamSpaces": 2,
+  "adrenaline": {
+    "extraSpaces": 1,
+    "extraCooldown": 1,
+    "lastCarsUnder5Cars": 1,
+    "lastCars5OrMore": 2
+  },
+  "spinOutStress": { "lowGears": 1, "highGears": 2, "highGearFrom": 3 }
+}

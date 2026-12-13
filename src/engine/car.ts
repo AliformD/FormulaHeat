@@ -1,0 +1,51 @@
+import type { Card } from './cards';
+
+/**
+ * Everything about one car during a race. Like a C# class with public fields.
+ *
+ * Piles of cards are arrays (lists). For the draw deck, the END of the
+ * array is the top of the deck, so drawing is `deck.pop()`.
+ */
+export interface CarState {
+  readonly id: number;
+  readonly name: string;
+  /** Where the car is, as race distance (see track.ts). */
+  distance: number;
+  /** 0 = the racing line (the front spot of a space), 1 = the outside spot. */
+  lane: number;
+  gear: number;
+
+  deck: Card[];
+  hand: Card[];
+  discard: Card[];
+  /** Heat cards waiting in the engine. Pay Heat = move one from here to the discard pile. */
+  engine: Card[];
+  /** Cards on the table this turn (played cards plus cards found by Stress or Boost). */
+  played: Card[];
+
+  finished: boolean;
+  /** 1 = winner. 0 = not finished yet. */
+  place: number;
+
+  /** Numbers for the results table. */
+  stats: { spinOuts: number; heatPaid: number; boosts: number; slipstreams: number };
+}
+
+/** What a car is doing during its turn in the current round. */
+export interface TurnInfo {
+  /** Where the car started this turn. Corners between here and the end are checked. */
+  startDistance: number;
+  /** Cards chosen in the plan step (face down until reveal). */
+  plannedCards: Card[];
+  /** Speed for corners: card values + Stress finds + Boost + adrenaline. Not slipstream. */
+  speed: number;
+  hasAdrenaline: boolean;
+  cooldownLeft: number;
+  boostsUsed: number;
+  slipstreamed: boolean;
+  spunOut: boolean;
+  /** Which step of the turn we are at, so steps can't run in the wrong order. */
+  step: TurnStep;
+}
+
+export type TurnStep = 'plan' | 'reveal' | 'react' | 'slipstream' | 'corners' | 'discard' | 'draw' | 'done';
