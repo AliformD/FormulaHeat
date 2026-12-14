@@ -5,6 +5,7 @@ import gameInfo from '../../data/game-info.json';
 import { createCar } from '../draw/drawCar';
 import { angleDiff, buildClosedPath, pointAt, type ClosedPath, type Point } from '../draw/trackPath';
 import { Button } from '../ui/Button';
+import { TrackEditorScreen } from './TrackEditorScreen';
 import { RaceLogPage } from '../raceLog/RaceLogPage';
 import { SetupScreen } from './SetupScreen';
 import { SettingsPanel } from './SettingsPanel';
@@ -204,15 +205,16 @@ export class TitleScreen extends Screen {
     menu.addChild(title1, title2, tagline);
 
     const buttons = [
-      new Button({ label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
-      new Button({ label: 'Grand Prix', onClick: () => this.game.show(new ChampionshipSetupScreen('gp')) }),
-      new Button({ label: 'Season', onClick: () => this.game.show(new ChampionshipSetupScreen('season')) }),
-      new Button({ label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
-      new Button({ label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
-      new Button({ label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
+      new Button({ height: 56, label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
+      new Button({ height: 56, label: 'Grand Prix', onClick: () => this.game.show(new ChampionshipSetupScreen('gp')) }),
+      new Button({ height: 56, label: 'Season', onClick: () => this.game.show(new ChampionshipSetupScreen('season')) }),
+      new Button({ height: 56, label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
+      new Button({ height: 56, label: 'Track editor', onClick: () => this.game.show(new TrackEditorScreen()) }),
+      new Button({ height: 56, label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
+      new Button({ height: 56, label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
     ];
     buttons.forEach((b, i) => {
-      b.position.set(left, 390 + i * 74);
+      b.position.set(left, 384 + i * 64);
       menu.addChild(b);
     });
 

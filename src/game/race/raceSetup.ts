@@ -4,6 +4,7 @@ import harbour from '../../data/tracks/harbour-streets.json';
 import alpine from '../../data/tracks/alpine-ring.json';
 import coastline from '../../data/tracks/coastline.json';
 import type { BotProfile, BotSkill } from '../../engine/bot';
+import { loadCustomTracks } from '../../engine/trackEditor';
 import type { TrackFile } from '../../engine/trackFile';
 import type { WeatherMode } from '../../engine/weather';
 import type { Game } from '../Game';
@@ -42,7 +43,13 @@ export interface RaceSetup {
 export const builtInTracks: TrackFile[] = [riverside, desert, harbour, alpine, coastline] as TrackFile[];
 
 /** All the tracks you can pick (built-in, plus any made in the track editor). */
-export const allTracks: TrackFile[] = [...builtInTracks];
+export const allTracks: TrackFile[] = [...builtInTracks, ...loadCustomTracks()];
+
+/** Call after saving or deleting a track in the editor, so every menu sees it. */
+export function refreshTracks(): void {
+  allTracks.length = 0;
+  allTracks.push(...builtInTracks, ...loadCustomTracks());
+}
 
 export function defaultSetup(): RaceSetup {
   return {
