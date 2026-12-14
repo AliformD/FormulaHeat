@@ -78,9 +78,11 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
     case 'slipstream':
       return `${e.car} slipstreams, from space ${sp(e.from)} to ${sp(e.to)}.`;
     case 'corner':
-      return e.heatPaid > 0
-        ? `${e.car} takes a ${e.limit} corner at ${e.speed}: pays ${e.heatPaid} Heat.`
-        : `${e.car} takes a ${e.limit} corner at ${e.speed}: safe.`;
+    {
+      const printed = e.printed ?? e.limit;
+      const name = printed === e.limit ? `a ${printed} corner` : `a ${printed} corner (limit ${e.limit} with ${e.limit > printed ? 'tires/cards' : 'rain'})`;
+      return e.heatPaid > 0 ? `${e.car} takes ${name} at speed ${e.speed}: pays ${e.heatPaid} Heat.` : `${e.car} takes ${name} at speed ${e.speed}: no Heat.`;
+    }
     case 'spinout':
       return `SPIN OUT! ${e.car} takes a ${e.limit} corner at ${e.speed} and can't pay the Heat. Back to space ${sp(e.backTo)}, gear 1, +${e.stress} Stress.`;
     case 'discard':
