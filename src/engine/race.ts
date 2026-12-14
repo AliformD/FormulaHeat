@@ -4,6 +4,7 @@ import type { RaceEvent } from './log';
 import { createRng, type Rng } from './random';
 import { cooldownForGear, defaultRules, type RulesConfig } from './rules';
 import { cornersCrossed, spaceOf, type Corner, type TrackData } from './track';
+import { upgradeById } from './upgrades';
 import { Weather, type WeatherMode, type WeatherState } from './weather';
 import {
   baseHeatOnly,
@@ -186,7 +187,7 @@ export class Race {
    * weather) change it here, so bots and the screen see the same number.
    */
   cornerLimit(car: CarState, corner: Corner): number {
-    let limit = corner.speed;
+    let limit = corner.speed + (this.turns.get(car.id)?.mods.limitBonus ?? 0);
     const state = this.weatherAt(corner.afterSpace);
     const raining = state === 'light' || state === 'heavy';
     // Dry tires lose their bonus in the rain.
@@ -279,6 +280,7 @@ export class Race {
         slipstreamed: false,
         ersUsed: false,
         capLeft: null,
+        mods: { cooldown: 0, limitBonus: 0, slipstreamBonus: 0, wearFactor: 1, pitLimitBonus: 0 },
         spunOut: false,
         pitting: false,
         enteredPit: false,
@@ -329,6 +331,7 @@ export class Race {
         speed += found.value;
       } else if (card.kind !== 'heat') {
         speed += card.value;
+        if (card.special) speed += this.playUpgrade(car, card.special);
       }
     }
     const cap = this.speedCap();
@@ -358,7 +361,7 @@ export class Race {
       this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
     }
 
-    turn.cooldownLeft = cooldownForGear(this.rules, car.gear) + (turn.hasAdrenaline ? this.rules.adrenaline.extraCooldown : 0);
+    turn.cooldownLeft = cooldownForGear(this.rules, car.gear) + (turn.hasAdrenaline ? this.rules.adrenaline.extraCooldown : 0) + turn.mods.cooldown;
     turn.step = 'react';
   }
 
@@ -417,7 +420,7 @@ export class Race {
     if (take) {
       if (!this.canSlipstream(car)) throw new Error(`${car.name} has no car to slipstream.`);
       const from = car.distance;
-      this.moveCar(car, this.rules.slipstreamSpaces);
+      this.moveCar(car, this.rules.slipstreamSpaces + turn.mods.slipstreamBonus);
       turn.slipstreamed = true;
       if (car.distance > from) {
         car.stats.slipstreams++;
@@ -612,7 +615,7 @@ export class Race {
 
   /** Wear the tires for one corner. */
   private wearTires(car: CarState, speed: number, printed: number): void {
-    const amount = cornerWear(car.tire.compound, speed, printed, this.f1Config, this.isWet(car));
+    const amount = cornerWear(car.tire.compound, speed, printed, this.f1Config, this.isWet(car)) * (this.turns.get(car.id)?.mods.wearFactor ?? 1);
     car.tire.wear = Math.max(0, car.tire.wear - amount);
     this.events.push({ type: 'wear', car: car.name, amount, left: car.tire.wear });
   }
@@ -621,6 +624,40 @@ export class Race {
   isWet(car: CarState): boolean {
     const state = this.weatherAt(car.distance);
     return state === 'light' || state === 'heavy';
+  }
+
+  /**
+   * Put upgrade cards into a car's deck (before the start). They are
+   * shuffled in with the rest of the deck.
+   */
+  addUpgrades(car: CarState, ids: string[]): void {
+    const cards = ids.filter((id) => upgradeById(id)).map((id) => this.cardMaker.make('upgrade', upgradeById(id)!.value, id));
+    if (cards.length === 0) return;
+    car.deck = this.rng.shuffle([...car.deck, ...cards]);
+    this.events.push({ type: 'upgradesAdded', car: car.name, names: cards.map((c) => upgradeById(c.special!)!.name) });
+  }
+
+  /** An upgrade card was played: do its extra effect. Returns extra speed (from flips). */
+  private playUpgrade(car: CarState, id: string): number {
+    const def = upgradeById(id);
+    if (!def) return 0;
+    const turn = this.turnOf(car);
+    const fx = def.effects;
+    let extra = 0;
+    let got: number | undefined;
+    if (fx.payHeat) this.payHeat(car, Math.min(fx.payHeat, car.engine.length));
+    if (fx.cooldown) turn.mods.cooldown += fx.cooldown;
+    if (fx.limitBonus) turn.mods.limitBonus += fx.limitBonus;
+    if (fx.slipstreamBonus) turn.mods.slipstreamBonus += fx.slipstreamBonus;
+    if (fx.wearFactor) turn.mods.wearFactor *= fx.wearFactor;
+    if (fx.pitLimitBonus) turn.mods.pitLimitBonus += fx.pitLimitBonus;
+    if (fx.ersCharge && this.f1.ers) car.ers = Math.min(this.f1Config.ers.capacity, car.ers + fx.ersCharge);
+    for (let i = 0; i < (fx.flips ?? 0); i++) {
+      got = this.flipForSpeed(car).value;
+      extra += got;
+    }
+    this.events.push({ type: 'upgrade', car: car.name, name: def.name, text: def.text, got });
+    return extra;
   }
 
   /** Snow: the race stops. Cars still racing get places in the order they are in now. */
@@ -697,7 +734,7 @@ export class Race {
    */
   private checkPitLimit(car: CarState): void {
     const turn = this.turnOf(car);
-    const limit = this.f1Config.pits.entrySpeed;
+    const limit = this.f1Config.pits.entrySpeed + turn.mods.pitLimitBonus;
     const over = Math.max(0, turn.speed - limit);
     if (over <= car.engine.length) {
       this.payHeat(car, over);

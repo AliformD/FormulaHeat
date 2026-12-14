@@ -1,0 +1,16 @@
+{
+  "_about": "Upgrade cards: our own designs. value = speed. effects: payHeat (pay Heat when played), cooldown (extra cooldown this turn), limitBonus (+ to every corner limit this turn), slipstreamBonus (extra slipstream spaces), flips (flip like Stress and add the card found), wearFactor (tire wear this turn x this), ersCharge (battery units), pitLimitBonus (+ to the pit speed limit). needs: which F1 rule must be on. price: shop price (season mode). tier: 1 common, 2 better, 3 best.",
+  "cards": [
+    { "id": "turbo", "name": "Turbo", "value": 6, "text": "Pay 1 Heat when you play it.", "effects": { "payHeat": 1 }, "price": 40, "tier": 1 },
+    { "id": "nitro", "name": "Nitro", "value": 7, "text": "Pay 2 Heat when you play it.", "effects": { "payHeat": 2 }, "price": 55, "tier": 3 },
+    { "id": "brakeBias", "name": "Brake Bias", "value": 2, "text": "+1 cooldown this turn.", "effects": { "cooldown": 1 }, "price": 25, "tier": 1 },
+    { "id": "coolHead", "name": "Cool Head", "value": 0, "text": "+3 cooldown this turn.", "effects": { "cooldown": 3 }, "price": 25, "tier": 1 },
+    { "id": "lateBraking", "name": "Late Braking", "value": 3, "text": "Every corner limit +1 this turn.", "effects": { "limitBonus": 1 }, "price": 50, "tier": 2 },
+    { "id": "drafting", "name": "Drafting", "value": 3, "text": "Slipstream gives 1 extra space this turn.", "effects": { "slipstreamBonus": 1 }, "price": 30, "tier": 1 },
+    { "id": "gamble", "name": "Gamble", "value": 1, "text": "Also flip like Stress: add the speed card you find.", "effects": { "flips": 1 }, "price": 35, "tier": 2 },
+    { "id": "smoothLine", "name": "Smooth Line", "value": 3, "text": "Tires wear half as much this turn.", "effects": { "wearFactor": 0.5 }, "needs": "tires", "price": 35, "tier": 1 },
+    { "id": "pushLap", "name": "Push Lap", "value": 5, "text": "Tires wear double this turn.", "effects": { "wearFactor": 2 }, "needs": "tires", "price": 40, "tier": 2 },
+    { "id": "harvest", "name": "Harvest", "value": 2, "text": "ERS battery +3.", "effects": { "ersCharge": 3 }, "needs": "ers", "price": 30, "tier": 1 },
+    { "id": "pitBoard", "name": "Pit Board", "value": 2, "text": "If you pit this turn, the pit limit is 2 higher.", "effects": { "pitLimitBonus": 2 }, "needs": "pits", "price": 25, "tier": 1 }
+  ]
+}

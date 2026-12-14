@@ -57,6 +57,15 @@ const pages: { title: string; lines: string[] }[] = [
       'Crash (6+ over a limit) = out. Crashes bring the VSC, the safety car (bunches up) or a red flag.',
     ],
   },
+  {
+    title: 'Upgrade cards',
+    lines: [
+      'Teal cards are upgrades. They are speed cards that also do something extra when you play them.',
+      'The text on the card says what. Some are trade-offs: Turbo is a 6 but costs 1 Heat.',
+      'Before a race you pick 2 (set this on the race setup screen). They are shuffled into your deck.',
+      'In season mode you buy more in the shop between races, so your deck grows.',
+    ],
+  },
 ];
 
 export class HowToPlayScreen extends Screen {

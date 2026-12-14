@@ -20,6 +20,12 @@ export interface RaceSetup {
   seed: number;
   /** Base Heat rules, or the F1 rules on top (tires, pits, ERS, weather, safety car). */
   rules: 'base' | 'f1';
+  /** Upgrade cards before the race: none, pick from offers, or random. */
+  upgrades?: 'off' | 'pick' | 'random';
+  /** How many upgrade cards each car gets. */
+  upgradeCount?: number;
+  /** Upgrade cards already chosen (season mode: each player's own cards, by car name). */
+  decks?: Record<string, string[]>;
   /** Weather kind (F1 rules only). */
   weather?: WeatherMode;
   /** Starting grid order. */
@@ -45,6 +51,8 @@ export function defaultSetup(): RaceSetup {
     grid: 'random',
     rules: 'f1',
     weather: 'changeable',
+    upgrades: 'pick',
+    upgradeCount: 2,
   };
 }
 

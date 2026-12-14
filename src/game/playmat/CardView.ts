@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Card } from '../../engine/cards';
+import { upgradeById } from '../../engine/upgrades';
 import { ease, tween } from '../anim/tween';
 import { theme } from '../theme';
 
@@ -102,6 +103,7 @@ function label(text: string, size: number, color: number, weight: '600' | '700' 
 
 function drawFront(card: Card): Container {
   const c = new Container();
+  if (card.special) return drawSpecial(card);
   switch (card.kind) {
     case 'speed':
     case 'upgrade': {
@@ -159,6 +161,32 @@ function drawFront(card: Card): Container {
       break;
     }
   }
+  return c;
+}
+
+/** A special upgrade card: teal, with its name, speed and what it does. */
+function drawSpecial(card: Card): Container {
+  const c = new Container();
+  const def = upgradeById(card.special!);
+  const tierColor = [0x1fb5a8, 0x1fb5a8, 0x2f8cff, 0xb36bff][def?.tier ?? 1];
+  c.addChild(base(0x0f3b40, tierColor));
+  const band = new Graphics().roundRect(-W / 2 + 5, -H / 2 + 5, W - 10, 24, 6).fill(tierColor);
+  c.addChild(band);
+  const name = new Text({ text: def?.name ?? card.special!, style: { fontFamily: theme.font, fontSize: 12, fontWeight: '900', fill: 0x06181a } });
+  name.anchor.set(0.5);
+  name.position.set(0, -H / 2 + 17);
+  if (name.width > W - 14) name.scale.set((W - 14) / name.width);
+  c.addChild(name);
+  const big = label(String(card.value), 44, 0xffffff);
+  big.position.set(0, -10);
+  c.addChild(big);
+  const text = new Text({
+    text: def?.text ?? '',
+    style: { fontFamily: theme.font, fontSize: 10, fontWeight: '600', fill: 0xd8f6f3, wordWrap: true, wordWrapWidth: W - 14, align: 'center', lineHeight: 12 },
+  });
+  text.anchor.set(0.5, 0);
+  text.position.set(0, 18);
+  c.addChild(text);
   return c;
 }
 

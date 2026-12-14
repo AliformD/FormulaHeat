@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
   if (params.has('watch')) {
     const setup = defaultSetup();
-    setup.humans = [];
+    setup.humans = Array.from({ length: Number(params.get('humans') ?? 0) }, (_, i) => `Player ${i + 1}`);
     setup.bots = Number(params.get('bots') ?? 7);
     setup.laps = Number(params.get('laps') ?? 2);
     setup.weather = (params.get('weather') as WeatherMode | null) ?? 'changeable';
