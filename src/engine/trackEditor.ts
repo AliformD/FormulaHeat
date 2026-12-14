@@ -87,9 +87,23 @@ export function trackSpaces(file: TrackFile): number {
   return file.segments.reduce((sum, s) => sum + s.spaces, 0);
 }
 
-/** All the corners added up, in degrees. A closed loop is +360 (clockwise) or -360. */
+/** All the corners added up, in degrees. A closed loop is +360 (clockwise) or -360, a figure of eight 0. */
 export function totalTurn(file: TrackFile): number {
   return file.segments.reduce((sum, s) => sum + (s.type === 'corner' ? s.turn : 0), 0);
+}
+
+/**
+ * Which full turn the corners should add up to: +360 (a loop going
+ * clockwise), -360 (anticlockwise), or 0 for a figure of eight (it turns
+ * right a full circle and left a full circle, crossing itself on a bridge).
+ */
+export function turnTarget(file: TrackFile): number {
+  const now = totalTurn(file);
+  let right = 0;
+  let left = 0;
+  for (const s of file.segments) if (s.type === 'corner') (s.turn > 0 ? (right += s.turn) : (left += s.turn));
+  if (Math.abs(now) < 180 && right >= 270 && left <= -270) return 0;
+  return now >= 0 ? 360 : -360;
 }
 
 /** A new piece to add: a straight, or a 90 degree corner (right unless `left`). */
@@ -112,7 +126,7 @@ export function fixTurn(file: TrackFile): TrackFile {
   const corners = out.segments.filter((s): s is CornerSegment => s.type === 'corner');
   if (corners.length === 0) return out;
   const now = totalTurn(out);
-  const target = now >= 0 ? 360 : -360;
+  const target = turnTarget(out);
   let left = target - now;
   // Biggest corners take the change first; go round until it is all used.
   const order = [...corners].sort((a, b) => Math.abs(b.turn) - Math.abs(a.turn));

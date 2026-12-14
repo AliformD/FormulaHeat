@@ -166,6 +166,8 @@ export class CarView extends Container {
     const a = this.track.pose(distance, 0);
     const b = this.track.pose(distance, 1);
     this.position.set(lerp(a.x, b.x, lane), lerp(a.y, b.y, lane));
+    // Under a bridge the car is hidden by it: show it faded.
+    this.alpha = this.track.underBridge(distance) ? 0.35 : 1;
     let da = b.angle - a.angle;
     while (da > Math.PI) da -= Math.PI * 2;
     while (da < -Math.PI) da += Math.PI * 2;

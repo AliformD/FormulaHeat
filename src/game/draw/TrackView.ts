@@ -2,6 +2,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
 import type { TrackData } from '../../engine/track';
 import { theme } from '../theme';
+import { findCrossings, hasHeight, heightAt, stretch } from './elevation';
 import { drawBackdrop, drawCornerRunoff, drawSurroundings, groundColors } from './scenery';
 import {
   besideTrack,
@@ -45,15 +46,28 @@ export class TrackView extends Container {
 
     this.addChild(backdrop.layer);
     this.addChild(this.drawPitLane());
+    if (hasHeight(file)) this.addChild(this.drawElevation(colors));
     this.addChild(this.drawRoad(colors));
     this.addChild(drawCornerRunoff(file, this.geometry));
     this.addChild(this.drawKerbs());
     this.addChild(this.drawMarkings());
     this.addChild(this.drawCorners());
     this.addChild(this.drawStartFinish());
+    if (hasHeight(file)) this.addChild(this.drawBridges());
     this.addChild(drawSurroundings(file, this.geometry, this.worldBounds, backdrop.placer));
     this.addChild(this.wetLayer, this.drawSectorSigns());
     this.addChild(this.carLayer, this.effectLayer, this.overlayLayer);
+  }
+
+  /** Path distances under a bridge: [from, to] pairs. Cars there are drawn faded. */
+  private underBridges: [number, number][] = [];
+
+  /** Is a car at this race distance (in spaces) under a bridge? */
+  underBridge(distance: number): boolean {
+    if (this.underBridges.length === 0) return false;
+    const g = this.geometry;
+    const d = ((pathDistanceOfSpace(g, distance + 0.5) % g.length) + g.length) % g.length;
+    return this.underBridges.some(([a, b]) => (a <= b ? d >= a && d <= b : d >= a || d <= b));
   }
 
   /** Where a car stands on the track. */
@@ -184,6 +198,88 @@ export class TrackView extends Container {
     // Darker racing line in the middle, like rubber on a real track.
     this.strokeLoop(g, TRACK_WIDTH * 0.45, 0x2a2e35, 0.6);
     return g;
+  }
+
+  /**
+   * Height, for looks: raised parts throw a shadow, lowered parts sit in a
+   * cutting with darker walls. Drawn under the road.
+   */
+  private drawElevation(colors: (typeof groundColors)['grass']): Graphics {
+    const g = new Graphics();
+    const geo = this.geometry;
+    const s = geo.samples;
+    const step = 3;
+    for (let i = 0; i < s.length; i += step) {
+      const a = s[i];
+      const b = s[Math.min(s.length - 1, i + step)];
+      const h = heightAt(this.file, geo, a.distance);
+      if (h > 0.05) {
+        const dx = h * 7;
+        const dy = h * 10;
+        g.moveTo(a.x + dx, a.y + dy).lineTo(b.x + dx, b.y + dy).stroke({ width: TRACK_WIDTH + 10, color: colors.dark, cap: 'round' });
+      } else if (h < -0.05) {
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: TRACK_WIDTH + 34 + 6 * -h, color: mix(colors.dark, 0x000000, 0.12 * -h), cap: 'round' });
+      }
+    }
+    return g;
+  }
+
+  /** Where the track goes over itself, draw the top part again as a bridge, on top of the part below. */
+  private drawBridges(): Container {
+    const layer = new Container();
+    const geo = this.geometry;
+    const c = theme.colors;
+    for (const x of findCrossings(this.file, geo)) {
+      if (x.difference < 0.5) continue;
+      const span = TRACK_WIDTH * 1.9;
+      const wrap = (d: number) => ((d % geo.length) + geo.length) % geo.length;
+      this.underBridges.push([wrap(x.lower - TRACK_WIDTH * 0.8), wrap(x.lower + TRACK_WIDTH * 0.8)]);
+      const pts = stretch(geo, x.upper - span, x.upper + span);
+      const line = (g: Graphics, width: number, color: number, dx = 0, dy = 0) => {
+        g.moveTo(pts[0].x + dx, pts[0].y + dy);
+        for (const p of pts.slice(1)) g.lineTo(p.x + dx, p.y + dy);
+        g.stroke({ width, color, cap: 'butt', join: 'round' });
+      };
+      const h = heightAt(this.file, geo, x.upper);
+      const g = new Graphics();
+      // Shadow on the road below, then the bridge deck with grey guard rails.
+      line(g, TRACK_WIDTH + 12, 0x15181c, Math.min(3, x.difference) * 6, Math.min(3, x.difference) * 9);
+      line(g, TRACK_WIDTH + 18, 0x8f969f);
+      line(g, TRACK_WIDTH + 10, 0xc9ced4);
+      line(g, TRACK_WIDTH + 8, c.trackEdge);
+      line(g, TRACK_WIDTH, c.asphalt);
+      line(g, TRACK_WIDTH * 0.45, 0x2b2f36);
+      // Rail posts.
+      for (let d = x.upper - span + 8; d < x.upper + span; d += 16) {
+        for (const side of [1, -1]) {
+          const p = besideTrack(geo, ((d % geo.length) + geo.length) % geo.length, side, TRACK_WIDTH / 2 + 6);
+          g.circle(p.x, p.y, 2.2).fill(0x5d636b);
+        }
+      }
+      // Space lines and the lane dashes on the deck.
+      for (let i = 0; i < geo.spaces; i++) {
+        const d = geo.spaceStarts[i];
+        const along = Math.abs(((d - x.upper + geo.length * 1.5) % geo.length) - geo.length / 2);
+        if (along > span) continue;
+        const a = besideTrack(geo, d, -1, TRACK_WIDTH / 2 - 3);
+        const b = besideTrack(geo, d, 1, TRACK_WIDTH / 2 - 3);
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1.5, color: 0xffffff, alpha: 0.22 });
+      }
+      for (let d = x.upper - span; d < x.upper + span - 10; d += 22) {
+        const a = sampleAt(geo, ((d % geo.length) + geo.length) % geo.length);
+        const b = sampleAt(geo, (((d + 10) % geo.length) + geo.length) % geo.length);
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 2, color: 0xffffff, alpha: 0.3 });
+      }
+      layer.addChild(g);
+      // A small height tag, like a bridge sign.
+      const tag = new Text({ text: `▲${Math.round(h)}`, style: { fontFamily: theme.font, fontSize: 13, fontWeight: '800', fill: 0xffffff } });
+      const side = besideTrack(geo, x.upper, 1, TRACK_WIDTH / 2 + 22);
+      tag.anchor.set(0.5);
+      tag.position.set(side.x, side.y);
+      tag.alpha = 0.7;
+      layer.addChild(tag);
+    }
+    return layer;
   }
 
   private drawKerbs(): Graphics {
@@ -406,4 +502,11 @@ export class TrackView extends Container {
     sign(pathDistanceOfSpace(geo, pit.exitSpace) + 20, 'PIT OUT', 0x2ec27e);
     return layer;
   }
+}
+
+/** Blend two colours: t = 0 gives a, t = 1 gives b. */
+function mix(a: number, b: number, t: number): number {
+  const ch = (c: number, shift: number) => (c >> shift) & 0xff;
+  const m = (shift: number) => Math.round(ch(a, shift) + (ch(b, shift) - ch(a, shift)) * Math.min(1, t));
+  return (m(16) << 16) | (m(8) << 8) | m(0);
 }

@@ -29,6 +29,9 @@ export interface TrackGeometry {
   end: Pose;
   /** How far the end is from the start, in pixels (0 when the loop is closed). */
   gap: number;
+  /** Path distance where each piece (segment) starts, and how long it is. */
+  pieceStarts: number[];
+  pieceLengths: number[];
 }
 
 /** Where a spot on the track is, and which way it points. */
@@ -92,8 +95,12 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH, close
   const step = 4;
   const push = (px: number, py: number, a: number, d: number) => samples.push({ x: px, y: py, angle: a, distance: d });
 
+  const pieceStarts: number[] = [];
+  const pieceLengths: number[] = [];
   pieces.forEach((p, i) => {
     const length = p.kind === 'straight' ? p.baseLength * (scaleOf.get(i) ?? 1) : p.baseLength;
+    pieceStarts.push(distance);
+    pieceLengths.push(length);
     for (let s = 0; s < p.spaces; s++) {
       spaceStarts.push(distance + (length * s) / p.spaces);
       spaceLengths.push(length / p.spaces);
@@ -143,6 +150,8 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH, close
     straightScales: scales,
     end,
     gap: Math.hypot(x, y),
+    pieceStarts,
+    pieceLengths,
   };
 }
 

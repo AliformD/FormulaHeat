@@ -38,6 +38,8 @@ export type Segment = StraightSegment | CornerSegment;
 export interface StraightSegment {
   type: 'straight';
   spaces: number;
+  /** How high this piece is, -3 to 3 (0 = ground). Only for looks: bridges and dips. */
+  height?: number;
 }
 
 export interface CornerSegment {
@@ -49,6 +51,8 @@ export interface CornerSegment {
   speed: number;
   /** Which space of this corner the corner line comes after (0 = first). Default: the middle. */
   lineAfter?: number;
+  /** How high this piece is, -3 to 3 (0 = ground). Only for looks: bridges and dips. */
+  height?: number;
 }
 
 export interface PitLane {
@@ -105,6 +109,7 @@ export function checkTrackFile(file: TrackFile): string[] {
   let total = 0;
   file.segments.forEach((seg, i) => {
     if (!Number.isInteger(seg.spaces) || seg.spaces < 1) problems.push(`Piece ${i + 1} needs 1 or more spaces.`);
+    if (seg.height !== undefined && (!Number.isInteger(seg.height) || Math.abs(seg.height) > 3)) problems.push(`Piece ${i + 1}: height must be a whole number from -3 to 3.`);
     total += seg.spaces;
     if (seg.type === 'corner') {
       turn += seg.turn;
@@ -114,7 +119,8 @@ export function checkTrackFile(file: TrackFile): string[] {
       }
     }
   });
-  if (Math.abs(Math.abs(turn) - 360) > 0.5) problems.push(`The corners must turn a full circle (360 degrees) in total. Now: ${turn}.`);
+  // A loop turns a full circle (360 degrees). A figure of eight turns 0 (it goes over itself on a bridge).
+  if (Math.abs(Math.abs(turn) - 360) > 0.5 && Math.abs(turn) > 0.5) problems.push(`The corners must turn a full circle (360 degrees) in total, or 0 for a figure of eight. Now: ${turn}.`);
   if (file.pit) {
     const p = file.pit;
     if (p.entryAfterSpace < 0 || p.entryAfterSpace >= total) problems.push('The pit entry is off the track.');

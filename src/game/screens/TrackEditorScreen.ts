@@ -43,6 +43,12 @@ const ROW_H = 31;
  * drawn as you go, check it, save it, and take it for a test drive.
  * Saved tracks show up in every track list (single race, Grand Prix, season).
  */
+/** " · ▲2" for a raised piece, " · ▼1" for a lowered one, nothing on the ground. */
+function heightTag(h: number | undefined): string {
+  if (!h) return '';
+  return h > 0 ? ` · ▲${h}` : ` · ▼${-h}`;
+}
+
 /** A direction in words: 0 = right (east), 90 = down (south). */
 function compass(deg: number): string {
   const names = ['right →', 'down-right ↘', 'down ↓', 'down-left ↙', 'left ←', 'up-left ↖', 'up ↑', 'up-right ↗'];
@@ -279,11 +285,26 @@ export class TrackEditorScreen extends Screen {
       rows.push(new Stepper('Start points', headings, now - (now % 15), (d) => compass(d), (d) => this.change({ ...copyTrack(this.track), startHeading: d }), w));
     } else rows.push(new Stepper<Segment['type']>('Type', ['straight', 'corner'], seg.type, (v) => (v === 'straight' ? 'Straight' : 'Corner'), () => this.editPiece(switchPieceType), w));
     const spaceValues = Array.from({ length: editorLimits.maxPieceSpaces }, (_, i) => i + 1);
-    rows.push(new Stepper('Spaces', spaceValues, seg.spaces, (n) => String(n), (n) => this.editPiece((s) => {
+    // Spaces and height share a row.
+    const half = (w - 10) / 2;
+    const sizeRow = new Container();
+    const spacesStep = new Stepper('Spaces', spaceValues, seg.spaces, (n) => String(n), (n) => this.editPiece((s) => {
       const out = { ...s, spaces: n };
       if (out.type === 'corner' && out.lineAfter !== undefined && out.lineAfter >= n) delete out.lineAfter;
       return out;
-    }), w));
+    }), half);
+    const heights = [-3, -2, -1, 0, 1, 2, 3];
+    const heightStep = new Stepper('Height', heights, seg.height ?? 0, (h) => (h > 0 ? `+${h}` : String(h)), (h) => {
+      this.editPiece((s) => {
+        const out: Segment = { ...s, height: h };
+        if (h === 0) delete out.height;
+        return out;
+      });
+      this.say(h === 0 ? 'Back on the ground.' : `Height ${h > 0 ? '+' : ''}${h}: only for looks. Raise one part to make a bridge where the track crosses itself.`);
+    }, half);
+    heightStep.position.set(half + 10, 0);
+    sizeRow.addChild(spacesStep, heightStep);
+    rows.push(sizeRow);
     if (seg.type === 'corner') {
       rows.push(new Stepper('Turn', turnAngles, seg.turn, (a) => `${Math.abs(a)}° ${a > 0 ? 'right' : 'left'}`, (a) => this.editPiece((s) => ({ ...s, turn: a }) as Segment), w));
       rows.push(new Stepper('Speed limit', cornerSpeeds, seg.speed, (n) => String(n), (n) => this.editPiece((s) => ({ ...s, speed: n }) as Segment), w));
@@ -402,8 +423,8 @@ export class TrackEditorScreen extends Screen {
       const bg = new Graphics().roundRect(0, 0, w, ROW_H - 4, 6).fill(picked ? 0x3a2a12 : 0x1a1f26).stroke({ width: 2, color: picked ? 0xffd23f : 0x2c333c });
       const label =
         seg.type === 'straight'
-          ? `${i + 1}. Straight · ${seg.spaces}`
-          : `${i + 1}. Corner · ${seg.spaces} · ${Math.abs(seg.turn)}°${seg.turn > 0 ? 'R' : 'L'} · speed ${seg.speed}`;
+          ? `${i + 1}. Straight · ${seg.spaces}${heightTag(seg.height)}`
+          : `${i + 1}. Corner · ${seg.spaces} · ${Math.abs(seg.turn)}°${seg.turn > 0 ? 'R' : 'L'} · speed ${seg.speed}${heightTag(seg.height)}`;
       const t = new Text({ text: label, style: { fontFamily: theme.font, fontSize: 16, fontWeight: picked ? '800' : '600', fill: seg.type === 'corner' ? 0xffc9a8 : theme.colors.text } });
       t.position.set(10, 4);
       const at = new Text({ text: `#${startSpace[i]}`, style: { fontFamily: theme.font, fontSize: 13, fill: theme.colors.textDim } });

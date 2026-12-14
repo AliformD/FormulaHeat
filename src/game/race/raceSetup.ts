@@ -17,6 +17,7 @@ import duneCoast from '../../data/tracks/dune-coast.json';
 import lakesidePark from '../../data/tracks/lakeside-park.json';
 import sakuraEsses from '../../data/tracks/sakura-esses.json';
 import twistyHollow from '../../data/tracks/twisty-hollow.json';
+import crossoverPark from '../../data/tracks/crossover-park.json';
 import type { BotProfile, BotSkill } from '../../engine/bot';
 import { loadCustomTracks } from '../../engine/trackEditor';
 import type { TrackFile } from '../../engine/trackFile';
@@ -58,7 +59,7 @@ export interface RaceSetup {
 /** The tracks that come with the game. */
 export const builtInTracks: TrackFile[] = [
   riverside, desert, harbour, alpine, coastline,
-  neonStrip, redSeaSprint, loneStarRidge, parklandFlatOut, forestRidge, cliffsideStreets, airfieldClassic, valleyBowl, oasisCircuit, marinaLights, duneCoast, lakesidePark, sakuraEsses, twistyHollow,
+  neonStrip, redSeaSprint, loneStarRidge, parklandFlatOut, forestRidge, cliffsideStreets, airfieldClassic, valleyBowl, oasisCircuit, marinaLights, duneCoast, lakesidePark, sakuraEsses, twistyHollow, crossoverPark,
 ] as TrackFile[];
 
 /** All the tracks you can pick (built-in, plus any made in the track editor). */
