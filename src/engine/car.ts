@@ -78,6 +78,8 @@ export interface TurnInfo {
   spunOut: boolean;
   /** Under VSC / safety car: spaces this car may still move this turn (null = no limit). */
   capLeft: number | null;
+  /** The tire bonus for this whole turn (checked at the start, so wear in one corner doesn't change the next corner's limit mid-move). */
+  tireBonus: number;
   /** Effects from upgrade cards played this turn. */
   mods: { cooldown: number; limitBonus: number; slipstreamBonus: number; wearFactor: number; pitLimitBonus: number };
   /** Used the ERS battery this turn. */

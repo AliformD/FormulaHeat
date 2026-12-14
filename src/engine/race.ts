@@ -190,8 +190,10 @@ export class Race {
     let limit = corner.speed + (this.turns.get(car.id)?.mods.limitBonus ?? 0);
     const state = this.weatherAt(corner.afterSpace);
     const raining = state === 'light' || state === 'heavy';
-    // Dry tires lose their bonus in the rain.
-    if (this.f1.tires && !raining) limit += tireBonus(car.tire, this.f1Config);
+    // Dry tires lose their bonus in the rain. The bonus is fixed for the whole turn.
+    const turn = this.turns.get(car.id);
+    const bonus = turn && turn.step !== 'plan' && turn.step !== 'pit' && turn.step !== 'done' ? turn.tireBonus : tireBonus(car.tire, this.f1Config);
+    if (this.f1.tires && !raining) limit += bonus;
     if (raining) {
       const w = this.f1Config.weather;
       let penalty = state === 'heavy' ? w.heavyRainPenalty : w.lightRainPenalty;
@@ -281,6 +283,7 @@ export class Race {
         ersUsed: false,
         capLeft: null,
         mods: { cooldown: 0, limitBonus: 0, slipstreamBonus: 0, wearFactor: 1, pitLimitBonus: 0 },
+        tireBonus: this.f1.tires ? tireBonus(car.tire, this.f1Config) : 0,
         spunOut: false,
         pitting: false,
         enteredPit: false,
@@ -354,10 +357,16 @@ export class Race {
     }
 
     if (turn.hasAdrenaline) {
-      turn.speed += this.rules.adrenaline.extraSpaces;
-      if (turn.capLeft !== null) turn.speed = Math.min(turn.speed, this.speedCap() ?? turn.speed);
-      car.lastSpeed = turn.speed;
-      this.moveCar(car, this.rules.adrenaline.extraSpaces);
+      const extra = this.rules.adrenaline.extraSpaces;
+      // The extra space is skipped if it would carry you into a corner you can't pay for
+      // (you'd be a fool to take it, so the game doesn't make you).
+      const spinsIfTaken = this.heatForCorners(car, turn.startDistance, car.distance + extra, turn.speed + extra) > car.engine.length;
+      if (!spinsIfTaken || turn.enteredPit) {
+        turn.speed += extra;
+        if (turn.capLeft !== null) turn.speed = Math.min(turn.speed, this.speedCap() ?? turn.speed);
+        car.lastSpeed = turn.speed;
+        this.moveCar(car, extra);
+      }
       this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
     }
 
@@ -743,7 +752,7 @@ export class Race {
     }
     car.pitState = 'none';
     turn.enteredPit = false;
-    this.spinOut(car, car.distance, limit, turn.speed);
+    this.spinOut(car, car.distance, limit, turn.speed, false);
   }
 
   /** Where the pit exit is, as race distance, for a car in the pit lane. */
@@ -971,6 +980,8 @@ export class Race {
     const mySpeed = this.turns.get(car.id)?.speed ?? 0;
     if (!blockers.every((b) => mySpeed > b.lastSpeed)) return false;
     for (let d = target + 1; d <= target + 3; d++) {
+      // You can't squeeze past into a corner you weren't going to reach.
+      if (cornersCrossed(this.track, target, d).length > 0) return false;
       for (const lane of [0, 1]) {
         if (!this.isSpotTaken(d, lane, car)) {
           car.distance = d;
@@ -984,9 +995,9 @@ export class Race {
   }
 
   /** Spin out: back to the space before the corner, gear 1, Stress cards into your hand. */
-  private spinOut(car: CarState, lineAt: number, limit: number, speed: number): void {
+  private spinOut(car: CarState, lineAt: number, limit: number, speed: number, canCrash = true): void {
     const turn = this.turnOf(car);
-    if (this.f1.safetyCar && speed - limit >= this.f1Config.safetyCar.crashOverLimit) {
+    if (canCrash && this.f1.safetyCar && speed - limit >= this.f1Config.safetyCar.crashOverLimit) {
       // Way too fast: a crash. Out of the race, and the safety car may come out.
       car.distance = Math.max(car.distance - 1, lineAt);
       car.out = true;

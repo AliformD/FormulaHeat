@@ -117,7 +117,11 @@ export class Bot implements Driver {
         score -= (option.heatCost + cardHeat) * heatWeight;
         score += fx.cooldown * (heatInHand > 0 ? 1.2 : 0.3);
         score -= cornerHeat * heatWeight;
-        if (cornerHeat > engineLeft) score -= spinPenalty;
+        if (cornerHeat > engineLeft) {
+          score -= spinPenalty;
+          // Even a bot having a bad turn doesn't drive into a crash on purpose.
+          if (race.f1.safetyCar && this.worstOver(race, car, speed) >= race.f1Config.safetyCar.crashOverLimit) score -= 60;
+        }
         // Low gears cool the engine down. Worth something if Heat is clogging the hand.
         score += Math.min(heatInHand, cooldownForGear(race.rules, option.gear)) * 1.2;
         if (this.profile.plansAhead && !mistake) score -= this.nextCornerRisk(race, car, option.gear, speed, engineLeft - cornerHeat);
@@ -143,6 +147,13 @@ export class Bot implements Driver {
     return { gear: best.gear, cardIds: best.cards.map((c) => c.id), pit: best.pit };
   }
 
+  /** How far over the limit the worst corner of a move would be. */
+  private worstOver(race: Race, car: CarState, speed: number, distance = speed): number {
+    let worst = 0;
+    for (const x of cornersCrossed(race.track, car.distance, car.distance + distance)) worst = Math.max(worst, speed - race.cornerLimit(car, x.corner));
+    return worst;
+  }
+
   /** Score for driving into the pits this turn with a plan of this speed. */
   private pitPlanScore(
     race: Race,
@@ -163,6 +174,9 @@ export class Bot implements Driver {
     let score = entryAway + pitLane * 0.5 + 6;
     score -= (shiftHeat + cornerHeat + limitHeat) * heatWeight;
     if (limitHeat > engineLeft) score -= spinPenalty;
+    if (engineLeft < 0) score -= spinPenalty;
+    // Never risk a crash on the way to the pit entry.
+    if (race.f1.safetyCar && cornerHeat > 0 && this.worstOver(race, car, speed, entryAway) >= race.f1Config.safetyCar.crashOverLimit) score -= 60;
     score += Math.min(heatInHand, cooldownForGear(race.rules, gear)) * 1.2;
     return score;
   }
