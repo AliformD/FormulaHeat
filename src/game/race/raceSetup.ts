@@ -3,7 +3,7 @@ import desert from '../../data/tracks/desert-mile.json';
 import harbour from '../../data/tracks/harbour-streets.json';
 import alpine from '../../data/tracks/alpine-ring.json';
 import coastline from '../../data/tracks/coastline.json';
-import type { BotSkill } from '../../engine/bot';
+import type { BotProfile, BotSkill } from '../../engine/bot';
 import type { TrackFile } from '../../engine/trackFile';
 import type { WeatherMode } from '../../engine/weather';
 import type { Game } from '../Game';
@@ -26,6 +26,10 @@ export interface RaceSetup {
   upgradeCount?: number;
   /** Upgrade cards already chosen (season mode: each player's own cards, by car name). */
   decks?: Record<string, string[]>;
+  /** Fixed bot names (Grand Prix / season, so the same drivers race every time). */
+  botNames?: string[];
+  /** Fixed bot personalities, by name. */
+  botProfiles?: Record<string, BotProfile>;
   /** Weather kind (F1 rules only). */
   weather?: WeatherMode;
   /** Starting grid order. */

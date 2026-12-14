@@ -1,3 +1,5 @@
+import { loadChampionship } from '../../engine/championship';
+import { ChampionshipSetupScreen } from './ChampionshipSetupScreen';
 import { Container, Graphics, Text } from 'pixi.js';
 import gameInfo from '../../data/game-info.json';
 import { createCar } from '../draw/drawCar';
@@ -67,6 +69,8 @@ export class TitleScreen extends Screen {
 
   onShow(): void {
     sound.playMusic('menu');
+    const saved = loadChampionship();
+    if (saved && saved.next < saved.races.length) this.showToast(`You have a saved ${saved.name.toLowerCase()}. Open ${saved.kind === 'gp' ? 'Grand Prix' : 'Season'} to continue it.`);
   }
 
   update(deltaMs: number): void {
@@ -199,11 +203,10 @@ export class TitleScreen extends Screen {
     tagline.position.set(left, 340);
     menu.addChild(title1, title2, tagline);
 
-    const comingSoon = (what: string) => () => this.showToast(`${what} is coming in a later build.`);
     const buttons = [
       new Button({ label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
-      new Button({ label: 'Grand Prix', onClick: comingSoon('Grand Prix') }),
-      new Button({ label: 'Season', onClick: comingSoon('Season mode') }),
+      new Button({ label: 'Grand Prix', onClick: () => this.game.show(new ChampionshipSetupScreen('gp')) }),
+      new Button({ label: 'Season', onClick: () => this.game.show(new ChampionshipSetupScreen('season')) }),
       new Button({ label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
       new Button({ label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
       new Button({ label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),

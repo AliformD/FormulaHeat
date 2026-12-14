@@ -64,7 +64,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   constructor(readonly setup: RaceSetup) {
     super();
-    const bots = botNames.filter((n) => !setup.humans.includes(n)).slice(0, setup.bots);
+    const bots = setup.botNames ?? botNames.filter((n) => !setup.humans.includes(n)).slice(0, setup.bots);
     const gridRng = createRng(setup.seed + 5);
     let names: string[];
     switch (setup.grid ?? 'random') {
@@ -91,7 +91,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     const rng = createRng(setup.seed + 17);
     this.race.cars.forEach((car, i) => {
       const isHuman = setup.humans.includes(car.name);
-      seats.set(car.id, isHuman ? { kind: 'human', seat: this } : { kind: 'bot', driver: new Bot(makeProfile(setup.botSkill, rng), setup.seed * 31 + i) });
+      seats.set(car.id, isHuman ? { kind: 'human', seat: this } : { kind: 'bot', driver: new Bot(setup.botProfiles?.[car.name] ?? makeProfile(setup.botSkill, rng), setup.seed * 31 + i) });
       // Humans keep the first colors (orange, blue...) so they are easy to spot.
       const colorIndex = isHuman ? setup.humans.indexOf(car.name) : setup.humans.length + bots.indexOf(car.name);
       const view = new CarView(this.track, carColors[colorIndex % carColors.length], car.name);
