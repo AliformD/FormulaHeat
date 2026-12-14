@@ -7,7 +7,8 @@ import { describeEvent, type RaceEvent } from '../../engine/log';
 import { Race } from '../../engine/race';
 import { botNames } from '../../engine/simulate';
 import { animationSettings, ease, tween, wait } from '../anim/tween';
-import { botSpeedFactor, saveSettings, settings, type BotSpeed } from '../settings';
+import { botSpeedFactor, saveSettings, settings, type BotSpeed, type CameraMode } from '../settings';
+import { nextCorner } from '../../engine/track';
 import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
@@ -56,6 +57,9 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly curtain = new Container();
   private activeCar: CarState | null = null;
   private readonly speedButton: Button;
+  private cameraButton!: Button;
+  /** The human car the "Me" camera stays on (the last one that played, in hot seat). */
+  private myCarId: number | null = null;
   private readonly colors = new Map<number, number>();
   private readonly seats: Map<number, Seat>;
   private pausePanel: Container | null = null;
@@ -142,7 +146,9 @@ export class RaceScreen extends Screen implements HumanSeat {
 
     const quit = new Button({ label: 'Quit', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.quit() });
     quit.position.set(theme.designWidth - 452 - 92, 14);
-    const whole = new Button({ label: 'Whole track', width: 140, height: 36, fontSize: 16, center: true, onClick: () => this.camera.showAll() });
+    const whole = new Button({ label: '', width: 140, height: 36, fontSize: 16, center: true, onClick: () => this.cycleCamera() });
+    this.cameraButton = whole;
+    this.cycleCamera(false);
     whole.position.set(theme.designWidth - 452 - 92 - 152, 14);
     const pause = new Button({ label: 'Pause', width: 90, height: 36, fontSize: 16, center: true, onClick: () => this.togglePause() });
     pause.position.set(theme.designWidth - 452 - 92 - 152 - 202 - 102, 14);
@@ -593,7 +599,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'spinout':
         this.bubble(view, 'SPIN OUT!', 0xff3b30);
         sound.play('skid');
-        this.camera.follow(() => view.position);
+        if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
         await view.spinTo(event.backTo, event.lane);
         if (this.controller.isHuman(car)) await this.coach?.tip('spin');
         break;
@@ -633,7 +639,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         await view.enterPitLane(this.pitSlot(car));
         break;
       case 'pitStop':
-        this.camera.follow(() => view.position);
+        if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
         await view.drivePitLane(event.to, event.lane, async () => {
           this.bubble(view, `${compoundNames[event.compound as Compound]} tires`, compoundColors[event.compound as Compound]);
           sound.play('pitGun');
@@ -658,7 +664,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'crash':
         this.bubble(view, 'CRASH!', 0xff3b30);
         sound.play('crash');
-        this.camera.follow(() => view.position);
+        if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
         this.smoke(view);
         this.smoke(view);
         await view.spinTo(view.distance, view.lane);
@@ -692,14 +698,82 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   private async drive(view: CarView, to: number, lane: number): Promise<void> {
-    this.camera.follow(() => view.position);
+    this.camera.follow(this.shouldFollow(view, view.distance, to) ? () => view.position : null);
     await view.drive(to, lane);
+  }
+
+  // ---------------------------------------------------------------------
+  // Camera director
+  // ---------------------------------------------------------------------
+
+  private cycleCamera(step = true): void {
+    const order: CameraMode[] = ['tv', 'me', 'whole'];
+    if (step) {
+      settings.camera = order[(order.indexOf(settings.camera) + 1) % order.length];
+      saveSettings();
+      this.camera.resetManual();
+    }
+    this.cameraButton.label = `Camera: ${{ tv: 'TV', me: 'Me', whole: 'Whole' }[settings.camera]}`;
+    if (step) {
+      if (settings.camera === 'whole') void this.camera.showAll();
+      else void this.frameCarAndCorner(this.myCar());
+    }
+  }
+
+  /** The car the "Me" camera watches: your car (in hot seat, whoever played last), or the leader if nobody is human. */
+  private myCar(): CarState {
+    const mine = this.race.cars.find((c) => c.id === this.myCarId) ?? this.race.cars.find((c) => this.setup.humans.includes(c.name));
+    return mine ?? this.race.raceOrder()[0] ?? this.race.cars[0];
+  }
+
+  /** Is this move worth watching on TV? Humans, the front, battles and overtakes are. */
+  private shouldFollow(view: CarView, from: number, to: number): boolean {
+    const car = this.race.cars.find((c) => this.cars.get(c.id) === view);
+    if (!car || this.camera.manual) return false;
+    if (settings.camera === 'whole') return false;
+    if (settings.camera === 'me') return car === this.myCar();
+    if (this.controller.isHuman(car)) return true;
+    const others = this.race.cars.filter((c) => c !== car && this.race.isRacing(c));
+    const passes = others.some((c) => c.distance > from && c.distance <= to);
+    const close = others.some((c) => Math.abs(c.distance - to) <= 2);
+    const front = this.race.raceOrder().indexOf(car) < 3;
+    const seen = this.camera.isInView(view.x, view.y, 60);
+    return passes || close || front || seen;
+  }
+
+  /** Show a car and the next corner it is heading for. */
+  private async frameCarAndCorner(car: CarState, ms = 450): Promise<void> {
+    const view = this.cars.get(car.id);
+    if (!view) return;
+    const points = [{ x: view.x, y: view.y }];
+    // (On the starting grid the distance is below 0: count from the finish line.)
+    const base = Math.max(0, car.distance);
+    const next = nextCorner(this.race.track, base);
+    const ahead = next && next.spacesAway <= 14 ? base + next.spacesAway + 1 : car.distance + 9;
+    const p = this.track.pose(ahead, car.lane);
+    points.push({ x: p.x, y: p.y });
+    await this.camera.frameAll(points, 1.15, ms, 160, 370);
   }
 
   private async focusOn(car: CarState): Promise<void> {
     const view = this.cars.get(car.id)!;
     this.camera.follow(null);
-    if (!this.camera.manual) await this.camera.lookAt(view.x, view.y, Math.max(this.camera.fitZoom(), 0.9), true, 450);
+    if (this.controller.isHuman(car)) this.myCarId = car.id;
+    if (this.camera.manual) return;
+    switch (settings.camera) {
+      case 'whole':
+        return;
+      case 'me':
+        await this.frameCarAndCorner(this.myCar());
+        return;
+      case 'tv':
+        // Your turn: your car and your next corner. A bot: go there only if it is worth watching.
+        if (this.controller.isHuman(car)) await this.frameCarAndCorner(car);
+        else if (this.shouldFollow(view, car.distance, car.distance) && !this.camera.isInView(view.x, view.y, 120)) {
+          await this.camera.lookAt(view.x, view.y, Math.max(this.camera.fitZoom(), 0.9), true, 400);
+        }
+        return;
+    }
   }
 
   /** A big message across the race view for a moment. */

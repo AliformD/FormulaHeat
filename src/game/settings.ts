@@ -3,6 +3,8 @@
  * there next time you open the game.
  */
 export type BotSpeed = 'normal' | 'fast' | 'instant';
+/** TV = follows the action like a race broadcast. Me = stays on your car and its next corner. Whole = the whole track. */
+export type CameraMode = 'tv' | 'me' | 'whole';
 
 export interface Settings {
   masterVolume: number;
@@ -13,6 +15,7 @@ export interface Settings {
   botSpeed: BotSpeed;
   /** Show the name tags over cars. */
   carTags: boolean;
+  camera: CameraMode;
 }
 
 const KEY = 'formulaheat.settings';
@@ -24,6 +27,7 @@ const defaults: Settings = {
   animationSpeed: 1,
   botSpeed: 'fast',
   carTags: true,
+  camera: 'tv',
 };
 
 function load(): Settings {

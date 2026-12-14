@@ -105,6 +105,28 @@ export class Camera extends Container {
     this.manual = false;
   }
 
+  /** Is this world point on screen (with a margin in screen pixels)? */
+  isInView(x: number, y: number, margin = 80): boolean {
+    const sx = this.viewW / 2 + (x - this.center.x) * this.zoom;
+    const sy = this.viewH / 2 + (y - this.center.y) * this.zoom;
+    return sx > margin && sx < this.viewW - margin && sy > margin && sy < this.viewH - margin;
+  }
+
+  /** Move and zoom so all these points fit on screen (zoom kept between the whole-track zoom and maxZoom). */
+  async frameAll(points: { x: number; y: number }[], maxZoom = 1.2, ms = 450, pad = 220, insetLeft = 0): Promise<void> {
+    if (points.length === 0) return;
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    // insetLeft: screen pixels on the left covered by something (the standings), so keep the points right of it.
+    const fit = Math.min((this.viewW - insetLeft) / (maxX - minX + pad * 2), this.viewH / (maxY - minY + pad * 2));
+    const zoom = Math.max(this.fitZoom(), Math.min(maxZoom, fit));
+    await this.lookAt((minX + maxX) / 2 - insetLeft / 2 / zoom, (minY + maxY) / 2, zoom, true, ms);
+  }
+
   get currentZoom(): number {
     return this.zoom;
   }
