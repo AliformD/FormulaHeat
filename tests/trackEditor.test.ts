@@ -145,4 +145,13 @@ describe('track editor', () => {
     const left = defaultPiece('corner', true);
     expect(left.type === 'corner' && left.turn).toBe(-90);
   });
+
+  it('every built-in track is a closed loop with no editor problems', () => {
+    const files = import.meta.glob('../src/data/tracks/*.json', { eager: true, import: 'default' }) as Record<string, TrackFile>;
+    for (const [path, file] of Object.entries(files)) {
+      if (path.includes('test-')) continue;
+      expect(editorProblems(file), path).toEqual([]);
+      expect(isClosed(file), path).toBe(true);
+    }
+  });
 });

@@ -1,0 +1,140 @@
+{
+  "id": "red-sea-sprint",
+  "name": "Red Sea Sprint",
+  "description": "Long, thin and very fast. Flat-out kinks, a hairpin at each end.",
+  "defaultLaps": 2,
+  "startHeading": -15,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 15,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 11
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -15,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 60,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 105,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 9
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -30,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 30,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -15,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 75,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3
+    ],
+    "trees": 6,
+    "ground": "desert"
+  },
+  "pit": {
+    "entryAfterSpace": 64,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

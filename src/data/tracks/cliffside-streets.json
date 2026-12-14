@@ -1,0 +1,102 @@
+{
+  "id": "cliffside-streets",
+  "name": "Cliffside Streets",
+  "description": "Barriers everywhere. The slowest hairpin in the game and a tunnel run.",
+  "defaultLaps": 3,
+  "startHeading": 180,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -15,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 45,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -15,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 8,
+      "turn": 165,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 8
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -45,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": 180,
+      "speed": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": -120,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": 165,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3
+    ],
+    "trees": 8,
+    "ground": "city"
+  },
+  "pit": {
+    "entryAfterSpace": 51,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

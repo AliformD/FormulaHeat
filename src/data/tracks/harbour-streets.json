@@ -17,7 +17,7 @@
     },
     {
       "type": "straight",
-      "spaces": 8
+      "spaces": 7
     },
     {
       "type": "corner",
@@ -43,7 +43,7 @@
     },
     {
       "type": "straight",
-      "spaces": 14
+      "spaces": 18
     },
     {
       "type": "corner",
@@ -67,7 +67,7 @@
     }
   ],
   "pit": {
-    "entryAfterSpace": 50,
+    "entryAfterSpace": 53,
     "exitSpace": 3,
     "side": "right"
   },

@@ -9,17 +9,17 @@
  * Options: --track <id|all> --laps <n> --cars <n> --races <n> --rules f1|base
  *          --weather dry|changeable|wet|wild --skill easy|normal|hard --seed <n>
  */
-import riverside from '../src/data/tracks/riverside-park.json';
-import desert from '../src/data/tracks/desert-mile.json';
-import harbour from '../src/data/tracks/harbour-streets.json';
-import alpine from '../src/data/tracks/alpine-ring.json';
-import coastline from '../src/data/tracks/coastline.json';
+import { readdirSync, readFileSync } from 'node:fs';
 import { runBalance, type BalanceReport } from '../src/engine/balance';
 import type { BotSkill } from '../src/engine/bot';
 import { trackDataFromFile, type TrackFile } from '../src/engine/trackFile';
 import type { WeatherMode } from '../src/engine/weather';
 
-const files = [riverside, desert, harbour, alpine, coastline] as TrackFile[];
+// Every built-in track in the data folder (the test-* ones are only for tests).
+const dir = new URL('../src/data/tracks/', import.meta.url);
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith('.json') && !f.startsWith('test-'))
+  .map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as TrackFile);
 const args = process.argv.slice(2);
 const opt = (name: string, def: string) => {
   const i = args.indexOf(`--${name}`);
