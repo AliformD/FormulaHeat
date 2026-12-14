@@ -1,3 +1,4 @@
+import { MusicPlayer, menuSong, songs } from './music';
 import { settings } from '../settings';
 
 /**
@@ -37,7 +38,6 @@ class SoundSystem {
   private fx: GainNode | null = null;
   private music: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private musicTimer: number | null = null;
   private musicKind: 'menu' | 'race' | null = null;
   private rainNode: { stop: () => void; gain: GainNode } | null = null;
 
@@ -73,7 +73,7 @@ class SoundSystem {
     if (!this.master || !this.fx || !this.music) return;
     this.master.gain.value = settings.masterVolume;
     this.fx.gain.value = settings.effectsVolume;
-    this.music.gain.value = settings.musicVolume * 0.35;
+    this.music.gain.value = settings.musicVolume * 0.6;
   }
 
   // ---------------------------------------------------------------------
@@ -264,85 +264,62 @@ class SoundSystem {
   }
 
   // ---------------------------------------------------------------------
-  // Music: a small loop made by code. Menu = calm, race = driving.
+  // Music: songs made by code (see music.ts). Menu = calm, race = a playlist.
   // ---------------------------------------------------------------------
+
+  private player: MusicPlayer | null = null;
+  /** Called when a new race song starts (the race screen shows its name). */
+  onSongStart: ((name: string) => void) | null = null;
 
   playMusic(kind: 'menu' | 'race'): void {
     if (this.musicKind === kind) return;
     this.stopMusic();
     this.musicKind = kind;
     const ctx = this.ctx;
-    if (!ctx || !this.music) return;
-    const bpm = kind === 'menu' ? 96 : 124;
-    const beat = 60 / bpm;
-    // Chords as note numbers (A minor, F, C, G).
-    const chords = kind === 'menu' ? [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]] : [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
-    const hz = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
-    let bar = 0;
-    let next = ctx.currentTime + 0.1;
-    const out = this.music;
-    const schedule = () => {
-      if (!this.ctx) return;
-      while (next < this.ctx.currentTime + 1.2) {
-        const chord = chords[bar % chords.length];
-        for (let b = 0; b < 4; b++) {
-          const t = next + b * beat;
-          // Pad chord on beat 1.
-          if (b === 0) for (const n of chord) this.musicNote(hz(n), beat * 3.8, 'triangle', 0.05, t, out);
-          // Bass on every beat (race) or beats 1 and 3 (menu).
-          if (kind === 'race' || b % 2 === 0) this.musicNote(hz(chord[0] - 12), beat * 0.8, 'sawtooth', 0.06, t, out, 600);
-          // A simple arpeggio.
-          const n = chord[(b + bar) % 3] + 12;
-          this.musicNote(hz(n), beat * 0.45, 'sine', 0.035, t + beat / 2, out);
-          if (kind === 'race') this.musicHat(t + beat / 2, out);
-        }
-        next += beat * 4;
-        bar++;
-      }
-    };
-    schedule();
-    this.musicTimer = window.setInterval(schedule, 400);
+    if (!ctx || !this.music || !this.noiseBuffer) return;
+    if (!this.player) {
+      // A compressor glues the drums and synths together and stops peaks.
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.ratio.value = 4;
+      comp.connect(this.music);
+      this.player = new MusicPlayer(ctx, comp, this.noiseBuffer);
+      this.player.onSongStart = (song) => {
+        if (this.musicKind === 'race') this.onSongStart?.(song.name);
+      };
+    }
+    if (kind === 'menu') this.player.play([menuSong]);
+    else {
+      const chosen = songs.find((s) => s.id === settings.raceMusic);
+      this.player.play(chosen ? [chosen] : shuffled(songs));
+    }
+  }
+
+  /** Start the race music again (after the race music setting changed). */
+  refreshRaceMusic(): void {
+    if (this.musicKind !== 'race') return;
+    this.musicKind = null;
+    this.playMusic('race');
+  }
+
+  /** Skip to the next race song. */
+  nextSong(): void {
+    this.player?.next();
   }
 
   stopMusic(): void {
-    if (this.musicTimer !== null) window.clearInterval(this.musicTimer);
-    this.musicTimer = null;
+    this.player?.stop();
     this.musicKind = null;
   }
+}
 
-  private musicNote(freq: number, dur: number, type: OscillatorType, vol: number, t: number, out: GainNode, lowpass?: number): void {
-    const ctx = this.ctx!;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    if (lowpass) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = lowpass;
-      osc.connect(f).connect(g).connect(out);
-    } else osc.connect(g).connect(out);
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
-
-  private musicHat(t: number, out: GainNode): void {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const f = ctx.createBiquadFilter();
-    f.type = 'highpass';
-    f.frequency.value = 7000;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.03, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    src.connect(f).connect(g).connect(out);
-    src.start(t, Math.random());
-    src.stop(t + 0.08);
-  }
+  return out;
 }
 
 export const sound = new SoundSystem();

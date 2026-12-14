@@ -16,6 +16,8 @@ export interface Settings {
   /** Show the name tags over cars. */
   carTags: boolean;
   camera: CameraMode;
+  /** Race music: 'shuffle' = all songs in a random order, or one song's id. */
+  raceMusic: string;
 }
 
 const KEY = 'formulaheat.settings';
@@ -28,6 +30,7 @@ const defaults: Settings = {
   botSpeed: 'fast',
   carTags: true,
   camera: 'tv',
+  raceMusic: 'shuffle',
 };
 
 function load(): Settings {
