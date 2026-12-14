@@ -1,0 +1,82 @@
+{
+  "id": "crossover-park",
+  "name": "Crossover Park",
+  "description": "A figure of eight: the back straight flies over the start on a bridge.",
+  "defaultLaps": 2,
+  "startHeading": 45,
+  "scenery": {
+    "ground": "grass"
+  },
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": 90,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 7
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": 135,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 45,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 13,
+      "height": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": -45,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": -135,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 7
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": -90,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "pit": {
+    "entryAfterSpace": 67,
+    "exitSpace": 2,
+    "side": "right"
+  }
+}

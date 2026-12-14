@@ -26,7 +26,9 @@ export class Stepper<T> extends Container {
     name.position.set(20, 28);
     this.valueText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 22, fontWeight: '700', fill: theme.colors.text } });
     this.valueText.anchor.set(0.5);
-    this.valueText.position.set(width - 170, 28);
+    // Narrow steppers put the left arrow just after the label.
+    const leftX = width >= 500 ? width - 300 : Math.ceil(name.width) + 50;
+    this.valueText.position.set((leftX + width - 40) / 2, 28);
     this.addChild(bg, name, this.valueText);
 
     const arrow = (dir: -1 | 1, x: number) => {
@@ -44,7 +46,7 @@ export class Stepper<T> extends Container {
       });
       this.addChild(a);
     };
-    arrow(-1, width - 300);
+    arrow(-1, leftX);
     arrow(1, width - 40);
     this.refresh();
   }

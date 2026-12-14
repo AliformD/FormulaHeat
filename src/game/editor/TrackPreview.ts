@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
+import { findCrossings, stretch } from '../draw/elevation';
 import { besideTrack, buildGeometry, pathDistanceOfSpace, sampleAt, SPACE_LENGTH } from '../draw/trackGeometry';
 import { theme } from '../theme';
 
@@ -65,6 +66,19 @@ export class TrackPreview extends Container {
       road.stroke({ width, color, cap: 'round' });
     }
     this.drawing.addChild(road);
+
+    // Bridges: where the track crosses itself, the higher part is drawn on top with grey rails.
+    const bridges = new Graphics();
+    for (const x of findCrossings(file, geo)) {
+      if (x.difference < 0.5) continue;
+      const pts = stretch(geo, x.upper - 110, x.upper + 110).map((p) => at(p.x, p.y));
+      for (const [w, color] of [[width + 8, 0xb8bec6], [width, 0x5a636e]] as const) {
+        bridges.moveTo(pts[0].x, pts[0].y);
+        for (const p of pts.slice(1)) bridges.lineTo(p.x, p.y);
+        bridges.stroke({ width: w, color, cap: 'butt' });
+      }
+    }
+    this.drawing.addChild(bridges);
 
     // Space dots, so you can count.
     const dots = new Graphics();

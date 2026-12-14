@@ -1,6 +1,7 @@
 import { createRng } from '../../engine/random';
 import type { TrackFile } from '../../engine/trackFile';
-import { fixTurn, totalTurn } from '../../engine/trackEditor';
+import { fixTurn, totalTurn, turnTarget } from '../../engine/trackEditor';
+import { findCrossings, heightAt } from '../draw/elevation';
 import { buildGeometry, SPACE_LENGTH, TRACK_WIDTH, type TrackGeometry } from '../draw/trackGeometry';
 
 /**
@@ -12,7 +13,7 @@ import { buildGeometry, SPACE_LENGTH, TRACK_WIDTH, type TrackGeometry } from '..
  */
 
 /** The closest two far-apart parts of the track come to each other, in pixels. */
-export function closestApproach(g: TrackGeometry): number {
+export function closestApproach(g: TrackGeometry, file?: TrackFile): number {
   const s = g.samples.filter((_, i) => i % 3 === 0);
   const gap = TRACK_WIDTH * 2.2;
   let worst = Infinity;
@@ -20,6 +21,8 @@ export function closestApproach(g: TrackGeometry): number {
     for (let j = i + 1; j < s.length; j++) {
       const along = Math.min(Math.abs(s[j].distance - s[i].distance), g.length - Math.abs(s[j].distance - s[i].distance));
       if (along < gap * 1.6) continue;
+      // Parts at different heights pass over each other on a bridge: that's fine.
+      if (file && Math.abs(heightAt(file, g, s[i].distance) - heightAt(file, g, s[j].distance)) >= 1) continue;
       worst = Math.min(worst, Math.hypot(s[i].x - s[j].x, s[i].y - s[j].y));
     }
   }
@@ -45,7 +48,13 @@ export function layoutWarnings(file: TrackFile): string[] {
   const stretch = stretchScore(g);
   if (stretch === Infinity) warnings.push('The straights would have to go backwards to close the loop. Try "Fit straights".');
   else if (stretch > 0.7) warnings.push('The straights are stretched a lot to close the loop. Try "Fit straights".');
-  if (closestApproach(g) < TRACK_WIDTH * 1.2) warnings.push('The track crosses or touches itself. Try "Fit straights" or change the corners.');
+  if (closestApproach(g, file) < TRACK_WIDTH * 1.2) {
+    warnings.push(
+      findCrossings(file, g).some((c) => c.difference < 1)
+        ? 'The track crosses itself at the same height. Give one part a height of 1 or more to make a bridge.'
+        : 'The track touches itself. Try "Fit straights", change the corners, or give one part a height.',
+    );
+  }
   return warnings;
 }
 
@@ -80,7 +89,7 @@ export function fitStraights(file: TrackFile, tries = 2500, seed = 7): TrackFile
     const g = buildGeometry(candidate);
     const score = stretchScore(g);
     if (best && score >= best.score) continue;
-    if (score < 0.6 && closestApproach(g) > TRACK_WIDTH * 1.8) best = { score, file: candidate };
+    if (score < 0.6 && closestApproach(g, candidate) > TRACK_WIDTH * 1.8) best = { score, file: candidate };
   }
   return best?.file ?? null;
 }
@@ -99,7 +108,7 @@ export function openGap(file: TrackFile): number {
 
 /** Is the track a closed loop: corners make a full circle and the end meets the start? */
 export function isClosed(file: TrackFile): boolean {
-  return Math.abs(Math.abs(totalTurn(file)) - 360) < 0.5 && openGap(file) <= CLOSE_ENOUGH_SPACES;
+  return Math.abs(totalTurn(file) - turnTarget(file)) < 0.5 && openGap(file) <= CLOSE_ENOUGH_SPACES;
 }
 
 /** Problems that stop you racing: the loop isn't joined up yet. */
@@ -107,8 +116,8 @@ export function closureProblems(file: TrackFile): string[] {
   const turn = totalTurn(file);
   const gap = openGap(file);
   const problems: string[] = [];
-  if (Math.abs(Math.abs(turn) - 360) >= 0.5) {
-    const left = (turn >= 0 ? 360 : -360) - turn;
+  if (Math.abs(turn - turnTarget(file)) >= 0.5) {
+    const left = turnTarget(file) - turn;
     problems.push(`Corners turn ${Math.abs(turn)}°. You need ${Math.abs(left)}° more ${left > 0 ? 'right' : 'left'} to point back at the start.`);
   }
   if (gap > CLOSE_ENOUGH_SPACES) problems.push(`The end is ${gap.toFixed(1)} spaces from the start. Join it up (or press "Close the loop").`);
