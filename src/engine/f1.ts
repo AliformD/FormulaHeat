@@ -33,6 +33,12 @@ export interface F1Config {
     setsPerRace: { short: number; long: number; longFromLaps: number };
     rainSetsPerRace: { short: number; long: number };
     safetyCarPitTurnSpaces: number;
+    /**
+     * How the pit crew does. Chances (0 to 1) of a great, slow or bad stop;
+     * the rest are normal. The spaces are how far ahead (great) or behind
+     * (slow, bad) of the pit exit the car waits to rejoin.
+     */
+    crew: { great: number; slow: number; bad: number; greatSpaces: number; slowSpaces: number; badSpaces: number };
   };
   ers: {
     capacity: number;

@@ -347,6 +347,63 @@ export class TrackView extends Container {
       building.addChild(r);
     }
     layer.addChild(boxes, building);
+    layer.addChild(this.drawPitSigns(side));
+    return layer;
+  }
+
+  /**
+   * Make the pit entrance easy to spot: the entry space is painted yellow
+   * with "PIT" on it, a yellow line marks where you turn in, and signs say
+   * PIT IN and PIT OUT.
+   */
+  private drawPitSigns(side: number): Container {
+    const layer = new Container();
+    const pit = this.file.pit!;
+    const geo = this.geometry;
+    const space = pit.entryAfterSpace;
+    const start = geo.spaceStarts[space];
+    const len = geo.spaceLengths[space];
+    const paint = new Graphics();
+    const steps = 6;
+    for (let k = 0; k <= steps; k++) {
+      const p = sampleAt(geo, start + (len * k) / steps);
+      if (k === 0) paint.moveTo(p.x, p.y);
+      else paint.lineTo(p.x, p.y);
+    }
+    paint.stroke({ width: TRACK_WIDTH - 6, color: 0xf5c518, alpha: 0.28, cap: 'butt' });
+    // Yellow and black stripes along the pit-side edge, for the two spaces before the entry.
+    for (let d = start - geo.spaceLengths[(space - 1 + geo.spaces) % geo.spaces]; d < start + len; d += 10) {
+      const p = besideTrack(geo, d, side, TRACK_WIDTH / 2 + 6);
+      const stripe = new Graphics().rect(-5, -4, 10, 8).fill(Math.round(d / 10) % 2 ? 0xf5c518 : 0x111111);
+      stripe.position.set(p.x, p.y);
+      stripe.rotation = p.angle;
+      paint.addChild(stripe);
+    }
+    // The turn-in line at the end of the entry space.
+    const a = besideTrack(geo, start + len, -1, TRACK_WIDTH / 2);
+    const b = besideTrack(geo, start + len, 1, TRACK_WIDTH / 2);
+    paint.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 5, color: 0xf5c518 });
+    layer.addChild(paint);
+    const mid = sampleAt(geo, start + len / 2);
+    const word = new Text({ text: 'PIT', style: { fontFamily: theme.font, fontSize: 22, fontWeight: '900', fill: 0xf5c518 } });
+    word.anchor.set(0.5);
+    word.alpha = 0.85;
+    word.position.set(mid.x, mid.y);
+    word.rotation = mid.angle + Math.PI / 2;
+    layer.addChild(word);
+
+    const sign = (d: number, text: string, color: number) => {
+      const p = besideTrack(geo, d, side, TRACK_WIDTH / 2 + 92);
+      const c = new Container();
+      const t = new Text({ text, style: { fontFamily: theme.font, fontSize: 18, fontWeight: '900', fill: 0x111111 } });
+      t.anchor.set(0.5);
+      const w = t.width + 18;
+      c.addChild(new Graphics().roundRect(-w / 2, -15, w, 30, 6).fill(color).stroke({ width: 3, color: 0x111111 }), t);
+      c.position.set(p.x, p.y);
+      layer.addChild(c);
+    };
+    sign(start + len / 2, 'PIT IN ➜', 0xf5c518);
+    sign(pathDistanceOfSpace(geo, pit.exitSpace) + 20, 'PIT OUT', 0x2ec27e);
     return layer;
   }
 }

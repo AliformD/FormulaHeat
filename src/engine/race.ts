@@ -347,8 +347,14 @@ export class Race {
     car.stats.speedTotal += speed;
     car.stats.turns++;
 
+    if (car.pitState === 'pitExit') {
+      // Drive out of the pit exit lane and back onto the track.
+      car.pitState = 'none';
+      this.events.push({ type: 'pitRejoin', car: car.name, at: car.distance });
+    }
     const from = car.distance;
     const blocked = this.moveCar(car, speed);
+    if (from === car.distance) this.findFreeSpot(car);
     this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, lane: car.lane, blocked });
 
     if (car.exitBoost > 0) {
@@ -762,6 +768,19 @@ export class Race {
     this.spinOut(car, car.distance, limit, turn.speed, false);
   }
 
+  /** If another car already has this car's spot, drop back to the closest free one. */
+  private findFreeSpot(car: CarState): void {
+    for (let d = car.distance; ; d--) {
+      for (const lane of [car.lane, 1 - car.lane]) {
+        if (!this.isSpotTaken(d, lane, car)) {
+          car.distance = d;
+          car.lane = lane;
+          return;
+        }
+      }
+    }
+  }
+
   /** Where the pit exit is, as race distance, for a car in the pit lane. */
   pitExitDistance(car: CarState): number {
     const pit = this.track.pit!;
@@ -789,23 +808,20 @@ export class Race {
       car.discard = [];
     }
     car.pitStops++;
-    car.pitState = 'none';
     car.gear = 1;
-    // Back on track at the pit exit (or the closest free spot behind it).
-    let d = this.pitExitDistance(car) + (this.pitExitExtra?.(car) ?? 0);
-    let placed = false;
-    while (!placed) {
-      for (const lane of [1, 0]) {
-        if (!placed && !this.isSpotTaken(d, lane, car)) {
-          car.distance = d;
-          car.lane = lane;
-          placed = true;
-        }
-      }
-      d--;
-    }
+    // The crew: usually a normal stop, sometimes great, sometimes slow.
+    const crew = this.f1Config.pits.crew;
+    const roll = this.rng.next();
+    const result = roll < crew.bad ? 'bad' : roll < crew.bad + crew.slow ? 'slow' : roll < crew.bad + crew.slow + crew.great ? 'great' : 'normal';
+    const shift = result === 'great' ? crew.greatSpaces : result === 'slow' ? -crew.slowSpaces : result === 'bad' ? -crew.badSpaces : 0;
+    // Wait in the pit exit lane. Next turn the car drives out onto the track
+    // from here with its cards, so cars that pitted together spread out
+    // instead of all landing on the same space.
+    car.distance = this.pitExitDistance(car) + (this.pitExitExtra?.(car) ?? 0) + shift;
+    car.lane = 0;
+    car.pitState = 'pitExit';
     car.exitBoost = this.f1Config.tires[compound].pitExitBoost;
-    this.events.push({ type: 'pitStop', car: car.name, compound, refreshed: refreshDeck, to: car.distance, lane: car.lane });
+    this.events.push({ type: 'pitStop', car: car.name, compound, refreshed: refreshDeck, to: car.distance, lane: car.lane, crew: result });
     turn.step = 'discard';
   }
 

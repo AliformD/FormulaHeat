@@ -232,7 +232,7 @@ export class Leaderboard extends Container {
       let tagColor = 0;
       if (car.out) [tag, tagColor] = ['OUT', 0xff3b30];
       else if (car.finished) [tag, tagColor] = ['FINISH', 0xffffff];
-      else if (car.pitState === 'inPit') [tag, tagColor] = ['PIT', 0xf5c518];
+      else if (car.pitState !== 'none') [tag, tagColor] = ['PIT', 0xf5c518];
       row.tag.text = tag;
       row.tag.style.fill = 0x0b0e12;
       row.tag.visible = !!tag;

@@ -42,7 +42,8 @@ export interface CarState {
    * - 'none': on the track.
    * - 'inPit': reached the pit lane. Next turn is the pit turn (tires, deck refresh).
    */
-  pitState: 'none' | 'inPit';
+  /** none = on track, inPit = in the pit box, pitExit = new tires on, waiting in the pit exit lane to rejoin. */
+  pitState: 'none' | 'inPit' | 'pitExit';
   /** ERS battery units (0 to capacity). */
   ers: number;
   /** Extra spaces on the next turn after leaving the pits (the pit exit boost). */

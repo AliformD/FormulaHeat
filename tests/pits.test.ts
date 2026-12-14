@@ -118,7 +118,10 @@ describe('pit stops', () => {
     expect(a.tireSets.soft).toBe(0);
     expect(a.discard).toHaveLength(0);
     expect(a.gear).toBe(1);
-    expect(a.distance).toBe(22); // space 2 on the next lap
+    // Waits in the pit exit lane at space 2 on the next lap (give or take the crew's luck).
+    expect(a.pitState).toBe('pitExit');
+    expect([23, 22, 20, 18]).toContain(a.distance);
+    const waitAt = a.distance;
     expect(a.pitStops).toBe(1);
     expect(a.exitBoost).toBe(3);
     race.discard(a, []);
@@ -132,7 +135,8 @@ describe('pit stops', () => {
     give(a, [...one, speed(3)]);
     race.plan(a, 1, one.map((c) => c.id));
     race.reveal(a);
-    expect(a.distance).toBe(27);
+    expect(a.pitState).toBe('none');
+    expect(a.distance).toBe(waitAt + 5);
   });
 
   it("only cars with tire sets left can pit, and not after the finish", () => {
@@ -190,5 +194,62 @@ describe('pit stops', () => {
     }
     // Almost every bot makes its required stop.
     expect(stops / cars).toBeGreaterThan(0.9);
+  });
+
+  it('the pit crew is usually normal, sometimes great, slow or (rarely) bad', () => {
+    const counts: Record<string, number> = { great: 0, normal: 0, slow: 0, bad: 0 };
+    for (let seed = 1; seed <= 400; seed++) {
+      const race = new Race({ track, cars: ['A'], laps: 3, seed, f1: withPits });
+      const a = race.cars[0];
+      a.distance = 12;
+      a.pitState = 'inPit';
+      race.startRound();
+      race.pitStop(a, 'soft', false);
+      const e = race.events.find((x) => x.type === 'pitStop');
+      if (e?.type === 'pitStop' && e.crew) counts[e.crew]++;
+    }
+    expect(counts.normal).toBeGreaterThan(220);
+    expect(counts.great).toBeGreaterThan(20);
+    expect(counts.slow).toBeGreaterThan(20);
+    expect(counts.bad).toBeGreaterThan(0);
+    expect(counts.bad).toBeLessThan(counts.slow);
+  });
+
+  it('cars waiting in the pit exit lane are off the track: they block nobody', () => {
+    const race = setup();
+    const [a, b] = race.cars;
+    a.pitState = 'pitExit';
+    a.distance = 22;
+    a.lane = 0;
+    b.distance = 18;
+    const cards = [speed(4)];
+    give(b, [...cards, speed(1)]);
+    race.turnOf(a).step = 'done';
+    drive(race, b, 1, cards);
+    expect(b.distance).toBe(22);
+    expect(b.lane).toBe(0); // a's waiting spot doesn't count
+  });
+
+  it('two cars that pitted together rejoin with their own moves, not on the same space', () => {
+    const race = setup();
+    const [a, b] = race.cars;
+    for (const c of [a, b]) {
+      c.pitState = 'pitExit';
+      c.distance = 22;
+      c.exitBoost = 0;
+    }
+    a.lane = 0;
+    b.lane = 0;
+    const ca = [speed(4)];
+    const cb = [speed(2)];
+    give(a, [...ca, speed(1)]);
+    give(b, [...cb, speed(1)]);
+    drive(race, a, 1, ca);
+    drive(race, b, 1, cb);
+    expect(a.pitState).toBe('none');
+    expect(b.pitState).toBe('none');
+    expect(a.distance).toBe(26);
+    expect(b.distance).toBe(24);
+    expect(race.events.filter((e) => e.type === 'pitRejoin')).toHaveLength(2);
   });
 });
