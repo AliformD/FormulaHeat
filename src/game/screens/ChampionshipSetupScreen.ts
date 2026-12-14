@@ -99,9 +99,10 @@ export class ChampionshipSetupScreen extends Screen {
     const total = this.humans + this.bots;
     const lines =
       this.kind === 'gp'
-        ? [`${this.races} races back to back. F1 points (25, 18, 15...) after each race.`, 'Everyone gets 2 random upgrade cards.']
+        ? [`${this.races} races back to back. F1 points (25, 18, 15...) after each race.`, 'Before race 1, everyone drafts 2 upgrade cards from one table (snake order).', 'After race 1, each race starts in the order the last one finished.']
         : [
             `${this.races} races. Points after each race, and prize money (100 for a win, 15 for just taking part).`,
+            'Before race 1, everyone drafts 2 upgrade cards (snake order). After that, the last race decides the grid.',
             'Between races, spend your money in the shop on upgrade cards. Your deck grows over the season.',
             'Better cards unlock as the season goes on. The season is saved after every race.',
           ];

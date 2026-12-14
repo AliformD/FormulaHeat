@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { Bot, makeProfile } from '../../engine/bot';
 import { allF1, baseHeatOnly, compoundColors, compoundNames, type Compound } from '../../engine/f1';
-import { createRng } from '../../engine/random';
+import { createRng, type Rng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
 import type { RaceEvent } from '../../engine/log';
 import { TurnPanel } from '../race/TurnPanel';
@@ -18,6 +18,8 @@ import { Coach } from '../race/Coach';
 import { Leaderboard } from '../race/Leaderboard';
 import { RainOverlay } from '../race/RainOverlay';
 import { randomOffer } from '../../engine/upgrades';
+import { Draft } from '../../engine/draft';
+import { DraftPanel } from '../race/DraftPanel';
 import { createCar } from '../draw/drawCar';
 import { SECTORS, weatherIcons } from '../../engine/weather';
 import { CarView } from '../race/CarView';
@@ -83,6 +85,13 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'humans-back':
         names = [...gridRng.shuffle(bots), ...setup.humans];
         break;
+      case 'order': {
+        // Grand Prix / season: the last race's result. Anyone missing goes to the back.
+        const all = [...setup.humans, ...bots];
+        const order = (setup.gridOrder ?? []).filter((n) => all.includes(n));
+        names = [...order, ...all.filter((n) => !order.includes(n))];
+        break;
+      }
       default:
         names = gridRng.shuffle([...setup.humans, ...bots]);
     }
@@ -297,7 +306,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         this.race.addUpgrades(car, own);
         continue;
       }
-      if (mode === 'off') continue;
+      if (mode === 'off' || mode === 'draft') continue;
       const seat = this.seats.get(car.id)!;
       const ids: string[] = [];
       for (let i = 0; i < count; i++) {
@@ -322,7 +331,31 @@ export class RaceScreen extends Screen implements HumanSeat {
       }
       this.race.addUpgrades(car, ids);
     }
+    if (mode === 'draft') await this.runDraft(count, rng);
     if (this.playmat.shownCar) await this.playmat.sync(false);
+  }
+
+  /**
+   * Snake draft: one table of upgrade cards, everyone picks in turn. The
+   * back of the grid picks first (it helps the cars that start behind).
+   */
+  private async runDraft(rounds: number, rng: Rng): Promise<void> {
+    const pickers = [...this.race.cars].reverse().map((c) => c.name);
+    const draft = new Draft(rng, this.race.f1, pickers, rounds, 3);
+    const carOf = (name: string) => this.race.cars.find((c) => c.name === name)!;
+    const panel = new DraftPanel(
+      draft,
+      (name) => this.colors.get(carOf(name).id) ?? 0xffffff,
+      (name) => this.seats.get(carOf(name).id)?.kind === 'human',
+    );
+    this.addChild(panel);
+    await panel.run((name, offer) => {
+      const seat = this.seats.get(carOf(name).id);
+      return seat?.kind === 'bot' ? (seat.driver as Bot).chooseUpgrade(offer) : offer[0];
+    }, this.controller.humanCount === 0 ? 120 : 450);
+    panel.destroy({ children: true });
+    for (const car of this.race.cars) this.race.addUpgrades(car, draft.picks[car.name] ?? []);
+    this.setup.onDrafted?.(draft.picks);
   }
 
   /** Before the start: every player picks tires. Bots pick by personality. */

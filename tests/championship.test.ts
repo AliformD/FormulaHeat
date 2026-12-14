@@ -4,6 +4,8 @@ import {
   botShopping,
   buy,
   createChampionship,
+  gridForNextRace,
+  needsDraft,
   isFinished,
   maxDeckUpgrades,
   recordRace,
@@ -41,9 +43,10 @@ describe('Grand Prix and season', () => {
     expect(s.drivers[1].profile).toBeDefined();
     expect(s.races).toHaveLength(3);
     expect(s.drivers.every((d) => d.deck.length === 0)).toBe(true);
-    // A Grand Prix hands out a couple of upgrades.
+    // A Grand Prix starts with empty decks too: the cards come from the draft before race 1.
     const gp = createChampionship(opts('gp'));
-    expect(gp.drivers.every((d) => d.deck.length === 2)).toBe(true);
+    expect(gp.drivers.every((d) => d.deck.length === 0)).toBe(true);
+    expect(needsDraft(gp)).toBe(true);
   });
 
   it('points, wins, prize money and standings', () => {
@@ -112,5 +115,17 @@ describe('Grand Prix and season', () => {
     recordRace(s, [{ name: 'Ana', place: 1 }]);
     const back = JSON.parse(JSON.stringify(s));
     expect(back).toEqual(s);
+  });
+
+  it('the last race sets the next grid: winner on pole, cars that dropped out at the back', () => {
+    const s = createChampionship(opts('gp'));
+    expect(gridForNextRace(s)).toBeNull(); // race 1: random grid
+    const names = s.drivers.map((d) => d.name);
+    // Last car wins, first car drops out.
+    recordRace(s, names.map((name, i) => ({ name, place: i === 0 ? 0 : names.length - i, out: i === 0 })));
+    const grid = gridForNextRace(s)!;
+    expect(grid[0]).toBe(names[names.length - 1]);
+    expect(grid[grid.length - 1]).toBe(names[0]);
+    expect([...grid].sort()).toEqual([...names].sort());
   });
 });

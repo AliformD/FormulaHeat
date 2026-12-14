@@ -49,6 +49,8 @@ export interface Championship {
   rules: 'f1' | 'base';
   weather: WeatherMode;
   seed: number;
+  /** True once the upgrade draft before race 1 has happened. */
+  drafted?: boolean;
 }
 
 /** Season money: prize money for each place, and the money everyone starts with. */
@@ -57,7 +59,7 @@ export const startingMoney = 60;
 export const finishMoney = 15;
 /** The most upgrade cards one deck can hold. */
 export const maxDeckUpgrades = 10;
-/** Grand Prix players start with this many random upgrade cards each. */
+/** Everyone drafts this many upgrade cards before the first race (Grand Prix and season). */
 export const gpUpgrades = 2;
 
 export interface ChampionshipOptions {
@@ -80,10 +82,7 @@ export function createChampionship(o: ChampionshipOptions): Championship {
     ...o.humans.map((name) => ({ name, human: true, points: 0, money: startingMoney, deck: [] as string[], wins: 0, places: [] })),
     ...botList.map((name) => ({ name, human: false, profile: makeProfile(o.botSkill, rng), points: 0, money: startingMoney, deck: [] as string[], wins: 0, places: [] })),
   ];
-  if (o.kind === 'gp') {
-    // A Grand Prix is short: everyone gets a couple of random upgrades and that's it.
-    for (const d of drivers) d.deck = randomOffer(rng, o.f1, gpUpgrades, 2).map((u) => u.id);
-  }
+  // Upgrade cards: everyone drafts gpUpgrades cards before the first race (a snake draft).
   return {
     version: 1,
     kind: o.kind,
@@ -122,6 +121,25 @@ export function recordRace(champ: Championship, finishes: RaceFinish[]): void {
 
 export function isFinished(champ: Championship): boolean {
   return champ.next >= champ.races.length;
+}
+
+/**
+ * The starting grid for the next race: the order the last race finished in
+ * (winner on pole). Cars that didn't finish start at the back, in
+ * championship order. Null before the first race (then the grid is random).
+ */
+export function gridForNextRace(champ: Championship): string[] | null {
+  if (champ.next === 0) return null;
+  const last = (d: ChampDriver) => d.places[d.places.length - 1] ?? 0;
+  const table = standings(champ);
+  const finished = champ.drivers.filter((d) => last(d) > 0).sort((a, b) => last(a) - last(b));
+  const out = table.filter((d) => last(d) === 0);
+  return [...finished, ...out].map((d) => d.name);
+}
+
+/** Does this championship still need its upgrade draft (before the first race)? */
+export function needsDraft(champ: Championship): boolean {
+  return champ.next === 0 && !champ.drafted;
 }
 
 /** Standings: most points first; ties go to more wins, then the best single result. */
