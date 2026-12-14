@@ -78,6 +78,7 @@
       4
     ],
     "trees": 6,
-    "ground": "city"
+    "ground": "city",
+    "water": "sea-south"
   }
 }

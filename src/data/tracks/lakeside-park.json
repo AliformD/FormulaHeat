@@ -130,7 +130,8 @@
       3
     ],
     "trees": 60,
-    "ground": "grass"
+    "ground": "grass",
+    "water": "lake"
   },
   "pit": {
     "entryAfterSpace": 59,

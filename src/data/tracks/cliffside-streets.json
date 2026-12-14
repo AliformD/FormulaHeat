@@ -91,8 +91,10 @@
       2,
       3
     ],
-    "trees": 8,
-    "ground": "city"
+    "trees": 20,
+    "ground": "city",
+    "water": "sea-south",
+    "treeStyle": "palm"
   },
   "pit": {
     "entryAfterSpace": 51,

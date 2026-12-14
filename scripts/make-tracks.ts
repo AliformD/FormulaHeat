@@ -10,7 +10,7 @@
  * Run: npx tsx scripts/make-tracks.ts            (writes src/data/tracks/*.json)
  *      npx tsx scripts/make-tracks.ts --sheet out.html   (also a picture of all of them)
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { TrackFile } from '../src/engine/trackFile';
 import { editorProblems, emptyTrack, fixTurn, trackSpaces } from '../src/engine/trackEditor';
 import type { Segment } from '../src/engine/trackFile';
@@ -310,6 +310,12 @@ for (const d of designs) {
   const problems = [...editorProblems(t), ...layoutWarnings(t)];
   const corners = t.segments.filter((s) => s.type === 'corner').map((s) => (s.type === 'corner' ? s.speed : 0));
   console.log(`${d.id.padEnd(20)} ${trackSpaces(t)} spaces, ${corners.length} corners [${corners.join(',')}] closed=${isClosed(t)} ${problems.length ? 'PROBLEMS ' + problems.join(' | ') : ''}`);
+  // Keep scenery that was set by hand in the existing file (water, tree style, buildings, tree count).
+  const path = `src/data/tracks/${d.id}.json`;
+  if (existsSync(path)) {
+    const old = JSON.parse(readFileSync(path, 'utf8')) as TrackFile;
+    t.scenery = { ...t.scenery, ...old.scenery, grandstands: t.scenery?.grandstands };
+  }
   if (!only) writeFileSync(`src/data/tracks/${d.id}.json`, JSON.stringify(t, null, 2) + '\n');
   if (sheetArg > 0) {
     const g = buildGeometry(t);

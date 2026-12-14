@@ -67,6 +67,12 @@ export interface Scenery {
   trees?: number;
   /** Ground color theme. */
   ground?: 'grass' | 'desert' | 'snow' | 'city';
+  /** Water near the track: a lake in a big empty spot, or the sea along one side. */
+  water?: 'lake' | 'sea-north' | 'sea-south' | 'sea-east' | 'sea-west';
+  /** What the trees look like (default depends on the ground). */
+  treeStyle?: 'leafy' | 'pine' | 'palm' | 'blossom';
+  /** Buildings around the track (city tracks get some anyway). */
+  buildings?: number;
 }
 
 /** Turns a track file into the numbers the rules need. */

@@ -103,7 +103,8 @@
       4
     ],
     "trees": 10,
-    "ground": "desert"
+    "ground": "desert",
+    "water": "lake"
   },
   "pit": {
     "entryAfterSpace": 60,
