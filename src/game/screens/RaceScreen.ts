@@ -12,6 +12,7 @@ import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
 import { Coach } from '../race/Coach';
+import { Leaderboard } from '../race/Leaderboard';
 import { RainOverlay } from '../race/RainOverlay';
 import { randomOffer } from '../../engine/upgrades';
 import { createCar } from '../draw/drawCar';
@@ -38,7 +39,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly camera: Camera;
   private readonly playmat: Playmat;
   private readonly cars = new Map<number, CarView>();
-  private readonly standings: Text;
+  private readonly standings: Leaderboard;
   private readonly feed: Text;
   private readonly rain = new RainOverlay(theme.designWidth, PLAYMAT_TOP);
   private readonly weatherText: Text;
@@ -50,7 +51,6 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly flagPanel = new Graphics();
   private readonly ghost = new Graphics();
   private feedLines: string[] = [];
-  private rowHeight = 24;
   /** In hot seat: the human whose cards may be shown right now. */
   private privateOwner: CarState | null = null;
   private readonly curtain = new Container();
@@ -117,12 +117,10 @@ export class RaceScreen extends Screen implements HumanSeat {
 
     // Standings (top left) and a log of what just happened (top right).
     const hud = new Graphics();
-    this.rowHeight = this.race.cars.length > 12 ? 21 : 24;
-    hud.roundRect(12, 12, 360, 44 + this.race.cars.length * this.rowHeight, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     hud.roundRect(theme.designWidth - 452, 12, 440, 172, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
     this.addChild(hud);
-    this.standings = new Text({ text: '', style: { fontFamily: theme.font, fontSize: this.rowHeight - 7, fontWeight: '600', fill: theme.colors.text, lineHeight: this.rowHeight } });
-    this.standings.position.set(26, 20);
+    this.standings = new Leaderboard(this.race, this.colors, setup.humans, PLAYMAT_TOP - 24);
+    this.standings.position.set(12, 12);
     this.feed = new Text({
       text: '',
       style: { fontFamily: theme.font, fontSize: 15, fill: theme.colors.textDim, lineHeight: 20, wordWrap: true, wordWrapWidth: 410 },
@@ -370,7 +368,8 @@ export class RaceScreen extends Screen implements HumanSeat {
     box.destroy({ children: true });
   }
 
-  update(): void {
+  update(deltaMs: number): void {
+    this.standings.tick(deltaMs);
     this.camera.update();
     this.rain.update();
     this.updateSafetyCar();
@@ -832,24 +831,9 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   private refreshStandings(): void {
-    const race = this.race;
     this.refreshWeather();
     this.refreshFlag();
-    const finished = race.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
-    const order = race.raceOrder();
-    const lead = order[0]?.distance ?? 0;
-    const outCars = race.cars.filter((c) => c.out);
-    const rows = [...finished, ...order, ...outCars].map((c, i) => {
-      const me = c === this.activeCar ? '▶ ' : '';
-      if (c.finished) return `${me}${i + 1}. ${c.name}  🏁`;
-      if (c.out) return `${me}${i + 1}. ${c.name}  OUT`;
-      const gap = i === finished.length ? 'Leader' : `-${lead - c.distance}`;
-      const tire = race.f1.tires ? ` · ${compoundNames[c.tire.compound][0]}${Math.round(c.tire.wear)}%` : '';
-      const pit = c.pitState === 'inPit' ? ' · PIT' : race.requiredStops > 0 ? ` · ${c.pitStops}🔧` : '';
-      const ers = race.f1.ers ? ` · ⚡${c.ers}` : '';
-      return `${me}${i + 1}. ${c.name}  · ${gap} · G${c.gear} · 🔥${c.engine.length}${tire}${ers}${pit}`;
-    });
-    this.standings.text = `Lap ${Math.min(race.laps, Math.max(1, ...order.map((c) => race.lapOf(c)), 1))}/${race.laps} · Round ${race.round}\n${rows.join('\n')}`;
+    this.standings.setActive(this.activeCar);
   }
 
   private showResults(): void {

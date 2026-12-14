@@ -60,6 +60,9 @@ export interface CarState {
     lapRounds: number[];
     /** The round the current lap started in. */
     lapStartRound: number;
+    /** All the speeds played added up, and how many turns: for the average speed. */
+    speedTotal: number;
+    turns: number;
   };
 }
 
