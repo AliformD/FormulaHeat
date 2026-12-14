@@ -21,6 +21,8 @@ import {
 import type { Scenery, Segment, TrackFile } from '../../engine/trackFile';
 import { closeLoop, closureProblems, isClosed, layoutWarnings, openGap } from '../editor/layout';
 import { TrackPreview } from '../editor/TrackPreview';
+import { DrawPad } from '../editor/DrawPad';
+import { sketchToTrack } from '../editor/sketch';
 import { builtInTracks, defaultSetup, newSeed, refreshTracks } from '../race/raceSetup';
 import { theme } from '../theme';
 import { Button } from '../ui/Button';
@@ -79,9 +81,9 @@ export class TrackEditorScreen extends Screen {
     this.stats.position.set(910, 616);
     this.problemsText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 18, fill: 0xff8a80, wordWrap: true, wordWrapWidth: 650, lineHeight: 25 } });
     this.problemsText.position.set(910, 650);
-    this.toast = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 22, fontWeight: '700', fill: 0x7ee081 } });
+    this.toast = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 20, fontWeight: '700', fill: 0x7ee081, wordWrap: true, wordWrapWidth: 640, align: 'center' } });
     this.toast.anchor.set(0.5);
-    this.toast.position.set(theme.designWidth / 2, 790);
+    this.toast.position.set(1235, 776);
     this.addChild(this.stats, this.problemsText, this.toast);
 
     const bottom: [string, () => void, boolean?][] = [
@@ -231,7 +233,7 @@ export class TrackEditorScreen extends Screen {
     ground.position.set(0, 240);
     this.settingsBox.addChild(open, laps, pit, ground);
 
-    const fresh = new Button({ label: 'New track', width: 250, height: 46, fontSize: 20, center: true, onClick: () => {
+    const fresh = new Button({ label: 'New track', width: 166, height: 46, fontSize: 19, center: true, onClick: () => {
       this.undoStack.push(this.track);
       this.track = emptyTrack();
       this.selected = 0;
@@ -240,8 +242,11 @@ export class TrackEditorScreen extends Screen {
       this.refresh();
     } });
     fresh.position.set(0, 300);
-    const pitFix = new Button({ label: 'Reset pit lane', width: 250, height: 46, fontSize: 20, center: true, onClick: () => this.change(autoPit(this.track)) });
-    pitFix.position.set(270, 300);
+    const draw = new Button({ label: 'Draw a track ✏', width: 166, height: 46, fontSize: 19, center: true, primary: true, onClick: () => this.openDrawPad() });
+    draw.position.set(177, 300);
+    this.settingsBox.addChild(draw);
+    const pitFix = new Button({ label: 'Reset pit lane', width: 166, height: 46, fontSize: 19, center: true, onClick: () => this.change(autoPit(this.track)) });
+    pitFix.position.set(354, 300);
     pitFix.enabled = !!t.pit;
     this.settingsBox.addChild(fresh, pitFix);
   }
@@ -393,6 +398,26 @@ export class TrackEditorScreen extends Screen {
     const name = await askText('Track name:', this.track.name);
     if (name === null || !name.trim()) return;
     this.change({ ...copyTrack(this.track), name: name.trim().slice(0, 40) });
+  }
+
+  /** "Draw a track": a drawing area; the drawing becomes track pieces. */
+  private openDrawPad(): void {
+    const pad = new DrawPad(
+      (points, spaces) => {
+        const made = sketchToTrack(points, { targetSpaces: spaces });
+        if (!made) return false;
+        made.id = this.track.id;
+        // (Removed a moment later: we're still inside the pad's own mouse event.)
+        setTimeout(() => pad.destroy({ children: true }), 0);
+        this.selected = 0;
+        this.listTop = 0;
+        this.change(made);
+        this.say(isClosed(made) ? 'Track made from your drawing! Change corner speeds and lengths as you like.' : 'Track made. Press "Close the loop" to join it up.');
+        return true;
+      },
+      () => setTimeout(() => pad.destroy({ children: true }), 0),
+    );
+    this.addChild(pad);
   }
 
   /** Change straight lengths (and corner angles a little) so the end meets the start. */
