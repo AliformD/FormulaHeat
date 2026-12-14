@@ -3,7 +3,9 @@ import { Bot, makeProfile } from '../../engine/bot';
 import { allF1, baseHeatOnly, compoundColors, compoundNames, type Compound } from '../../engine/f1';
 import { createRng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
-import { describeEvent, type RaceEvent } from '../../engine/log';
+import type { RaceEvent } from '../../engine/log';
+import { TurnPanel } from '../race/TurnPanel';
+import { showRaceLog } from '../race/raceLogOverlay';
 import { Race } from '../../engine/race';
 import { botNames } from '../../engine/simulate';
 import { animationSettings, ease, tween, wait } from '../anim/tween';
@@ -41,7 +43,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly playmat: Playmat;
   private readonly cars = new Map<number, CarView>();
   private readonly standings: Leaderboard;
-  private readonly feed: Text;
+  private readonly turnPanel: TurnPanel;
   private readonly rain = new RainOverlay(theme.designWidth, PLAYMAT_TOP);
   private readonly weatherText: Text;
   private readonly weatherPanel = new Graphics();
@@ -51,7 +53,6 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly flagText: Text;
   private readonly flagPanel = new Graphics();
   private readonly ghost = new Graphics();
-  private feedLines: string[] = [];
   /** In hot seat: the human whose cards may be shown right now. */
   private privateOwner: CarState | null = null;
   private readonly curtain = new Container();
@@ -120,17 +121,12 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.addChild(this.rain);
 
     // Standings (top left) and a log of what just happened (top right).
-    const hud = new Graphics();
-    hud.roundRect(theme.designWidth - 452, 12, 440, 172, 12).fill({ color: theme.colors.panel, alpha: 0.82 });
-    this.addChild(hud);
     this.standings = new Leaderboard(this.race, this.colors, setup.humans, PLAYMAT_TOP - 24);
     this.standings.position.set(12, 12);
-    this.feed = new Text({
-      text: '',
-      style: { fontFamily: theme.font, fontSize: 15, fill: theme.colors.textDim, lineHeight: 20, wordWrap: true, wordWrapWidth: 410 },
-    });
-    this.feed.position.set(theme.designWidth - 438, 22);
-    this.addChild(this.standings, this.feed);
+    // What the car whose turn it is does, step by step.
+    this.turnPanel = new TurnPanel(440, 214);
+    this.turnPanel.position.set(theme.designWidth - 452, 12);
+    this.addChild(this.standings, this.turnPanel);
     this.weatherText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 16, fontWeight: '600', fill: theme.colors.text, lineHeight: 22 } });
     this.weatherText.position.set(396, 64);
     this.addChild(this.weatherPanel, this.weatherText);
@@ -153,6 +149,9 @@ export class RaceScreen extends Screen implements HumanSeat {
     const pause = new Button({ label: 'Pause', width: 90, height: 36, fontSize: 16, center: true, onClick: () => this.togglePause() });
     pause.position.set(theme.designWidth - 452 - 92 - 152 - 202 - 102, 14);
     this.addChild(pause);
+    const log = new Button({ label: 'Log', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.openLog() });
+    log.position.set(theme.designWidth - 452 - 92 - 152 - 202 - 102 - 92, 14);
+    this.addChild(log);
     this.speedButton = new Button({ label: '', width: 190, height: 36, fontSize: 16, center: true, onClick: () => this.cycleBotSpeed() });
     this.speedButton.position.set(theme.designWidth - 452 - 92 - 152 - 202, 14);
     this.addChild(quit, whole, this.speedButton);
@@ -401,6 +400,16 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   async planTurn(car: CarState): Promise<{ gear: number; cardIds: number[]; pit?: boolean }> {
     this.activeCar = car;
+    this.turnPanel.start(car.name, this.colors.get(car.id) ?? 0xffffff, car.gear, this.controller.isHuman(car));
+    // Everyone picks gear and cards before anyone moves, so show this car's plan first.
+    for (let i = this.race.events.length - 1; i >= 0; i--) {
+      const e = this.race.events[i];
+      if (e.type === 'round') break;
+      if (e.type === 'plan' && e.car === car.name) {
+        this.turnPanel.add(e);
+        break;
+      }
+    }
     this.applySpeed();
     await this.passTo(car);
     await this.focusOn(car);
@@ -510,6 +519,16 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   async turnStarts(car: CarState): Promise<void> {
     this.activeCar = car;
+    this.turnPanel.start(car.name, this.colors.get(car.id) ?? 0xffffff, car.gear, this.controller.isHuman(car));
+    // Everyone picks gear and cards before anyone moves, so show this car's plan first.
+    for (let i = this.race.events.length - 1; i >= 0; i--) {
+      const e = this.race.events[i];
+      if (e.type === 'round') break;
+      if (e.type === 'plan' && e.car === car.name) {
+        this.turnPanel.add(e);
+        break;
+      }
+    }
     this.applySpeed();
     for (const [id, view] of this.cars) view.highlighted = id === car.id;
     if (this.controller.isHuman(car)) {
@@ -531,12 +550,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   async showEvent(event: RaceEvent, car: CarState | undefined): Promise<void> {
-    const line = describeEvent(event, this.race.track.spaces);
-    if (line && event.type !== 'round') {
-      this.feedLines.push(line);
-      this.feedLines = this.feedLines.slice(-7);
-      this.feed.text = this.feedLines.join('\n');
-    }
+    this.turnPanel.add(event);
     if (event.type === 'weather') {
       if (event.state === 'heavy') sound.play('thunder');
       this.refreshWeather();
@@ -607,7 +621,9 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'corner':
         if (event.lineAt !== undefined) {
           const ok = event.heatPaid === 0;
-          const text = ok ? `${event.speed} ✓` : `${event.speed} > ${event.limit}: -${event.heatPaid} Heat`;
+          const printed = event.printed ?? event.limit;
+          const lim = printed === event.limit ? `${event.limit}` : `${printed}${event.limit > printed ? '+' : '−'}${Math.abs(event.limit - printed)}`;
+          const text = ok ? `${event.speed} ≤ ${lim} ✓` : `${event.speed} > ${lim}: -${event.heatPaid} Heat`;
           const check = this.track.showCornerCheck(event.lineAt, text, ok ? 0x2ec27e : 0xffb21f);
           if (settings.botSpeed !== 'instant' || this.controller.isHuman(car)) await check;
         }
@@ -834,6 +850,13 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   /** A big message across the race view for a moment. */
+  /** The full race log, grouped by round and driver. */
+  private openLog(): void {
+    const byName = new Map<string, number>();
+    for (const c of this.race.cars) byName.set(c.name, this.colors.get(c.id) ?? 0xffffff);
+    showRaceLog(this.race.events, this.race.track.spaces, byName);
+  }
+
   /** "♪ Song name" in the corner for a few seconds when a new song starts. */
   private showSongName(name: string): void {
     if (this.destroyed) return;
