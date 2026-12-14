@@ -49,6 +49,80 @@ engine what happens, then animate it.
 - **Vite**: runs the game while we work on it and packs it up for the web.
 - **Vitest**: runs the automated tests.
 
+## How to play it
+
+FormulaHeat is a web page game. It runs in a web browser (Chrome, Edge,
+Firefox or Safari) on Windows, Mac or Linux. Nothing has to be installed to
+*play* it. You only need extra tools to run it from this code on your own
+computer.
+
+### Play it on your computer from this code
+
+You do this once:
+
+1. Install **Node.js**: go to https://nodejs.org, download the **LTS** version
+   (it must be 22.12 or newer), and install it with the normal settings.
+2. Open this folder in Visual Studio Code (File > Open Folder) or Visual Studio
+   (File > Open > Folder).
+3. Open a terminal inside the editor:
+   - Visual Studio Code: **Terminal > New Terminal**
+   - Visual Studio: **View > Terminal**
+4. Type this and press Enter. It downloads the libraries the game uses (into a
+   `node_modules` folder). It takes a minute.
+
+   ```
+   npm install
+   ```
+
+Every time you want to play:
+
+1. In the terminal, type this and press Enter:
+
+   ```
+   npm run dev
+   ```
+
+2. It prints a link like `http://localhost:5173/`. Hold Ctrl and click it, or
+   copy it into your browser. The game opens.
+3. To stop the game, click in the terminal and press **Ctrl + C**.
+
+`localhost` means "this computer": the game is only on your machine, nobody
+else can see it.
+
+### Make a finished copy you can put anywhere
+
+```
+npm run build
+```
+
+This packs the whole game into the `dist/` folder: one `index.html` plus an
+`assets` folder. That folder **is** the game. To try the finished copy, run
+`npm run preview` and open the link it prints.
+
+Double-clicking `dist/index.html` does **not** work: browsers block game code
+opened straight from a file. The folder has to be served by a web server.
+Some free ways to put it online:
+
+- **GitHub Pages** (this repository can host it for free),
+- **itch.io** (upload `dist/` as a zip, pick "HTML" as the kind of project),
+- **Netlify** or **Cloudflare Pages** (drag the `dist/` folder onto their page).
+
+### What it needs
+
+- **To play:** a modern browser. A mouse (or a touch screen) and a keyboard for
+  the Esc pause menu. Sound works after your first click. Settings and saved
+  seasons and tracks are kept in that browser on that computer.
+- **To run it from the code:** Node.js 22.12 or newer. `npm install` gets the
+  rest: PixiJS (the graphics library the game uses) and the tools Vite,
+  TypeScript, Vitest and tsx. No other programs, no internet while you play.
+
+### Platforms
+
+Any computer with a modern browser. Phones and tablets can open the page too,
+but the screen layout is made for a computer (1600 x 900), so a big screen
+plays best. There is no app store version: it would need an extra wrapper
+(like Electron for a desktop app). That can be added later.
+
 ## Commands
 
 You need [Node.js](https://nodejs.org) installed. Then, in this folder:
