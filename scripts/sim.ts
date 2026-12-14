@@ -55,7 +55,7 @@ for (const file of tracks) {
   console.log(`Rounds per race ${report.avgRounds} · finish rate ${(report.finishRate * 100).toFixed(1)}%`);
   console.log(`Per car: spin outs ${report.perCar.spinOuts} · Heat paid ${report.perCar.heatPaid} · boosts ${report.perCar.boosts} · pit stops ${report.perCar.pitStops} · ERS uses ${report.perCar.ersUses}`);
   const r = report.perRace;
-  console.log(`Per race: crashes ${r.crashes} · blowouts (out) ${r.blowoutsOut} · VSC ${r.vsc} · safety cars ${r.safetyCars} · red flags ${r.redFlags} · snow stops ${r.snowStops}`);
+  console.log(`Per race: crashes ${r.crashes} · blowouts (out) ${r.blowoutsOut} · safety cars ${r.safetyCars} · red flags ${r.redFlags} · snow stops ${r.snowStops}`);
   if (Object.keys(report.tires).length) {
     console.log('Starting tire   avg place  wins   out');
     for (const [k, v] of Object.entries(report.tires)) console.log(`  ${k.padEnd(13)} ${v.avgPlace.toFixed(2).padStart(9)}  ${(v.winRate * 100).toFixed(1).padStart(4)}%  ${(v.outRate * 100).toFixed(1).padStart(4)}%  (n=${v.n})`);

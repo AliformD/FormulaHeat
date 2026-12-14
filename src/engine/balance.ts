@@ -44,7 +44,7 @@ export interface BalanceReport {
   options: Omit<BalanceOptions, 'track'> & { track: string };
   avgRounds: number;
   perCar: { spinOuts: number; heatPaid: number; pitStops: number; ersUses: number; boosts: number };
-  perRace: { crashes: number; blowoutsOut: number; vsc: number; safetyCars: number; redFlags: number; snowStops: number };
+  perRace: { crashes: number; blowoutsOut: number; safetyCars: number; redFlags: number; snowStops: number };
   finishRate: number;
   /** By starting tire (F1 rules). */
   tires: Record<string, { avgPlace: number; winRate: number; outRate: number; n: number }>;
@@ -67,7 +67,7 @@ export function runBalance(o: BalanceOptions): BalanceReport {
   let finished = 0;
   let carRaces = 0;
   const perCar = { spinOuts: 0, heatPaid: 0, pitStops: 0, ersUses: 0, boosts: 0 };
-  const perRace = { crashes: 0, blowoutsOut: 0, vsc: 0, safetyCars: 0, redFlags: 0, snowStops: 0 };
+  const perRace = { crashes: 0, blowoutsOut: 0, safetyCars: 0, redFlags: 0, snowStops: 0 };
   let tireTurn = 0;
   let cardTurn = 0;
 
@@ -100,8 +100,7 @@ export function runBalance(o: BalanceOptions): BalanceReport {
       if (e.type === 'crash') perRace.crashes++;
       if (e.type === 'out' && e.reason === 'blowout') perRace.blowoutsOut++;
       if (e.type === 'incident') {
-        if (e.kind === 'vsc') perRace.vsc++;
-        else if (e.kind === 'sc') perRace.safetyCars++;
+        if (e.kind === 'sc') perRace.safetyCars++;
         else perRace.redFlags++;
       }
       if (e.type === 'ers') perCar.ersUses++;
@@ -149,7 +148,6 @@ export function runBalance(o: BalanceOptions): BalanceReport {
     perRace: {
       crashes: avgR(perRace.crashes),
       blowoutsOut: avgR(perRace.blowoutsOut),
-      vsc: avgR(perRace.vsc),
       safetyCars: avgR(perRace.safetyCars),
       redFlags: avgR(perRace.redFlags),
       snowStops: avgR(perRace.snowStops),

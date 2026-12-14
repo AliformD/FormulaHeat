@@ -69,57 +69,89 @@ describe('crashes and the safety car', () => {
     expect(race.neutral).toBeNull();
   });
 
-  it('slow crash = VSC: next round everyone is limited to speed 4', () => {
-    const race = setup();
+  /** Crash car D so the safety car comes out, then start the next round (safety car on track). */
+  function bringOutSafetyCar(race: Race) {
     const d = race.cars[3];
     d.distance = 7;
     d.engine = [];
     startRound(race);
-    turn(race, d, [4, 4]); // speed 8 < 10
-    finishRound(race);
-    expect(race.neutral?.kind).toBe('vsc');
-    startRound(race);
-    expect(race.speedCap()).toBe(cfg.vscMaxSpeed);
-    const a = race.cars[0];
-    const from = a.distance;
-    turn(race, a, [4, 4]);
-    expect(a.distance - from).toBe(cfg.vscMaxSpeed);
-    expect(race.turnOf(a).speed).toBe(cfg.vscMaxSpeed);
-  });
-
-  it('faster crash = safety car: the field bunches up behind the leader', () => {
-    const race = setup();
-    const d = race.cars[3];
-    d.distance = 7;
-    d.engine = [];
-    startRound(race);
-    turn(race, d, [4, 4, 4]); // speed 12: safety car
+    turn(race, d, [4, 4]); // speed 8 through a 2 corner: crash
     finishRound(race);
     expect(race.neutral?.kind).toBe('sc');
+    expect(race.safetyCarOut).toBe(false); // comes out next round
     startRound(race);
-    const [a, b, c] = race.cars;
-    expect(b.distance).toBe(a.distance);
-    expect(b.lane).not.toBe(a.lane);
-    expect(c.distance).toBe(a.distance - 1);
-    expect(race.speedCap()).toBe(cfg.safetyCarMaxSpeed);
+    expect(race.safetyCarOut).toBe(true);
+  }
+
+  it('any crash brings out the safety car (no more VSC)', () => {
+    const race = setup();
+    bringOutSafetyCar(race);
+    expect(race.events.some((e) => e.type === 'safetyCarOut')).toBe(true);
   });
 
-  it('the safety car goes in after its rounds: green flag', () => {
+  it('safety car out: everyone shuffles, drops to gear 1, gets a full battery', () => {
+    const race = new Race({ track, cars: ['A', 'B', 'C', 'D'], laps: 3, seed: 1, f1: { ...scOnly, ers: true } });
+    race.cars.forEach((c, i) => {
+      c.distance = 20 - i * 4;
+      c.lane = 0;
+    });
+    const a = race.cars[0];
+    a.gear = 4;
+    a.ers = 1;
+    a.discard = [speed(3), speed(4)];
+    bringOutSafetyCar(race);
+    expect(a.gear).toBe(1);
+    expect(a.ers).toBe(defaultF1.ers.capacity);
+    expect(a.discard.length).toBe(0);
+  });
+
+  it('front row moves exactly 2; the rest up to 5 and never past the car ahead', () => {
     const race = setup();
-    const d = race.cars[3];
-    d.distance = 7;
-    d.engine = [];
-    startRound(race);
-    turn(race, d, [4, 4, 4]);
+    bringOutSafetyCar(race);
+    const [a, b, c] = race.cars;
+    a.distance = 30; a.lane = 0;
+    b.distance = 29; b.lane = 0;
+    c.distance = 20; c.lane = 0;
+    const fromA = a.distance;
+    turn(race, a, [1]);
+    expect(a.distance - fromA).toBe(cfg.leaderSpaces);
+    const fromB = b.distance;
+    turn(race, b, [4]);
+    expect(b.distance - fromB).toBe(cfg.leaderSpaces); // front row: exactly 2
+    const fromC = c.distance;
+    turn(race, c, [4, 4]);
+    expect(c.distance - fromC).toBe(cfg.followerMaxSpaces);
+    // C is now 25; a big move can't take it past B (31).
     finishRound(race);
-    for (let i = 0; i < cfg.safetyCarRounds; i++) {
-      startRound(race);
-      expect(race.speedCap()).not.toBeNull();
-      finishRound(race);
-    }
     startRound(race);
-    expect(race.speedCap()).toBeNull();
-    expect(race.events.some((e) => e.type === 'greenFlag')).toBe(true);
+    turn(race, a, [1]);
+    turn(race, b, [1]);
+    c.distance = 31; // right behind B (33)
+    turn(race, c, [4, 4]);
+    expect(c.distance).toBeLessThan(b.distance);
+  });
+
+  it('lasts 2 to 6 rounds, secret, with a warning the round before it goes in', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const race = new Race({ track, cars: ['A', 'B', 'C', 'D'], laps: 9, seed, f1: scOnly });
+      race.cars.forEach((c, i) => {
+        c.distance = 20 - i * 4;
+        c.lane = 0;
+      });
+      bringOutSafetyCar(race);
+      let rounds = 1;
+      let warnedAt = -1;
+      while (race.safetyCarOut && rounds < 20) {
+        if (warnedAt < 0 && race.events.some((e) => e.type === 'safetyCarEnding')) warnedAt = rounds;
+        finishRound(race);
+        startRound(race);
+        if (race.safetyCarOut) rounds++;
+      }
+      expect(rounds).toBeGreaterThanOrEqual(cfg.minRounds);
+      expect(rounds).toBeLessThanOrEqual(cfg.maxRounds);
+      expect(warnedAt).toBe(rounds); // warned in the last safety car round
+      expect(race.events.some((e) => e.type === 'greenFlag')).toBe(true);
+    }
   });
 
   it('huge crash = red flag: line up, gear 1, Heat back in the engine', () => {
