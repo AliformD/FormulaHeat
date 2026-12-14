@@ -23,7 +23,8 @@ import {
 import { trackDataFromFile, type TrackFile } from '../src/engine/trackFile';
 import { Race } from '../src/engine/race';
 import { allF1 } from '../src/engine/f1';
-import { fitStraights, layoutWarnings } from '../src/game/editor/layout';
+import { closeLoop, closureProblems, fitStraights, isClosed, layoutWarnings, openGap } from '../src/game/editor/layout';
+import { emptyTrack, defaultPiece } from '../src/engine/trackEditor';
 
 const builtIns = [riverside, desert, harbour, alpine, coastline] as TrackFile[];
 
@@ -118,5 +119,30 @@ describe('track editor', () => {
     expect(fitted).not.toBeNull();
     expect(layoutWarnings(fitted!)).toEqual([]);
     expect(trackSpaces(fitted!)).toBe(trackSpaces(t));
+  });
+
+  it('the ready-made oval is a truly closed loop (what you see is what you race)', () => {
+    expect(openGap(newTrack('o'))).toBeLessThan(0.5);
+    expect(isClosed(newTrack('o'))).toBe(true);
+  });
+
+  it('a new blank track is open until you join it up', () => {
+    const t = emptyTrack('e');
+    expect(isClosed(t)).toBe(false);
+    expect(closureProblems(t).length).toBeGreaterThan(0);
+    // Build a square piece by piece: turn, straight, turn, straight, turn, straight, turn, straight.
+    for (let i = 0; i < 4; i++) t.segments.push(defaultPiece('corner'), { type: 'straight', spaces: i === 3 ? 4 : 6 });
+    expect(Math.abs(openGap(t))).toBeGreaterThan(1.5);
+    const closed = closeLoop(t)!;
+    expect(closed).not.toBeNull();
+    expect(isClosed(closed)).toBe(true);
+    expect(closureProblems(closed)).toEqual([]);
+    expect(closed.segments[0].spaces).toBeGreaterThanOrEqual(4);
+    expect(closed.segments[closed.segments.length - 1].spaces).toBeGreaterThanOrEqual(4);
+  });
+
+  it('left turns turn the other way', () => {
+    const left = defaultPiece('corner', true);
+    expect(left.type === 'corner' && left.turn).toBe(-90);
   });
 });

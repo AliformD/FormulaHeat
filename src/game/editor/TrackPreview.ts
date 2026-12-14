@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
-import { besideTrack, buildGeometry, pathDistanceOfSpace, sampleAt } from '../draw/trackGeometry';
+import { besideTrack, buildGeometry, pathDistanceOfSpace, sampleAt, SPACE_LENGTH } from '../draw/trackGeometry';
 import { theme } from '../theme';
 
 /**
@@ -21,12 +21,16 @@ export class TrackPreview extends Container {
     this.addChild(this.frame, this.drawing);
   }
 
-  /** Draw this track. `highlight` = a piece number to show in yellow (the one being edited). */
-  show(file: TrackFile, highlight: number | null = null): void {
+  /**
+   * Draw this track. `highlight` = a piece number to show in yellow (the one being edited).
+   * `open` (track editor): draw every piece at its real size and show where the
+   * track ends, instead of stretching it into a closed loop.
+   */
+  show(file: TrackFile, highlight: number | null = null, open = false): void {
     this.drawing.removeChildren().forEach((c) => c.destroy({ children: true }));
     let geo;
     try {
-      geo = buildGeometry(file);
+      geo = buildGeometry(file, SPACE_LENGTH, !open);
     } catch {
       return;
     }
@@ -53,7 +57,7 @@ export class TrackPreview extends Container {
       const color = piece === highlight ? 0xffd23f : file.segments[piece].type === 'corner' ? 0x6b7480 : 0x4a525c;
       const steps = Math.max(2, Math.ceil((to - from) / 8));
       for (let k = 0; k <= steps; k++) {
-        const p = sampleAt(geo, from + ((to - from) * k) / steps);
+        const p = sampleAt(geo, Math.min(from + ((to - from) * k) / steps, geo.length - 0.01));
         const q = at(p.x, p.y);
         if (k === 0) road.moveTo(q.x, q.y);
         else road.lineTo(q.x, q.y);
@@ -103,8 +107,25 @@ export class TrackPreview extends Container {
     arrow.rotation = arrowAt.angle;
     this.drawing.addChild(arrow);
 
+    // Open track (editor): an arrow where the next piece will go, and a dotted line back to the start.
+    const joined = !open || geo.gap <= SPACE_LENGTH * 1.5;
+    if (open && !joined) {
+      const e = at(geo.end.x, geo.end.y);
+      const s0 = at(0, 0);
+      const dots = new Graphics();
+      const n = Math.max(2, Math.floor(Math.hypot(e.x - s0.x, e.y - s0.y) / 10));
+      for (let k = 1; k < n; k++) dots.circle(e.x + ((s0.x - e.x) * k) / n, e.y + ((s0.y - e.y) * k) / n, 2).fill({ color: 0xff8a80, alpha: 0.8 });
+      const endArrow = new Graphics().poly([16, 0, -8, -11, -8, 11]).fill(0xffd23f).stroke({ width: 2, color: 0x111111 });
+      endArrow.position.set(e.x, e.y);
+      endArrow.rotation = geo.end.angle;
+      const label = new Text({ text: 'next piece', style: { fontFamily: theme.font, fontSize: 13, fontWeight: '700', fill: 0xffd23f } });
+      label.anchor.set(0.5, 1);
+      label.position.set(e.x, e.y - 14);
+      this.drawing.addChild(dots, endArrow, label);
+    }
+
     // Pit lane: a dashed line beside the track from the entry to the exit.
-    if (file.pit) {
+    if (file.pit && joined) {
       const side = file.pit.side === 'right' ? 1 : -1;
       const pit = new Graphics();
       const from = pathDistanceOfSpace(geo, file.pit.entryAfterSpace + 1) % geo.length;
