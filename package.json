@@ -1,7 +1,7 @@
 {
   "name": "formulaheat",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "type": "module",
   "description": "A top-down 2D racing board game for the browser.",
   "scripts": {
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sim": "tsx scripts/sim.ts"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"
