@@ -12,6 +12,7 @@ import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
 import { RainOverlay } from '../race/RainOverlay';
+import { createCar } from '../draw/drawCar';
 import { SECTORS, weatherIcons } from '../../engine/weather';
 import { CarView } from '../race/CarView';
 import { RaceController, type HumanSeat, type Seat } from '../race/RaceController';
@@ -40,6 +41,11 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly rain = new RainOverlay(theme.designWidth, PLAYMAT_TOP);
   private readonly weatherText: Text;
   private readonly weatherPanel = new Graphics();
+  /** The safety car (shown only while it is out). */
+  private readonly safetyCar = new Container();
+  private readonly scLight = new Graphics();
+  private readonly flagText: Text;
+  private readonly flagPanel = new Graphics();
   private readonly ghost = new Graphics();
   private feedLines: string[] = [];
   private rowHeight = 24;
@@ -121,6 +127,15 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.weatherText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 16, fontWeight: '600', fill: theme.colors.text, lineHeight: 22 } });
     this.weatherText.position.set(396, 64);
     this.addChild(this.weatherPanel, this.weatherText);
+    this.flagText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 20, fontWeight: '900', fill: 0x0b0e12 } });
+    this.flagText.position.set(396, 124);
+    this.addChild(this.flagPanel, this.flagText);
+    const scBody = createCar(0xf5c518);
+    scBody.scale.set(1.15);
+    this.scLight.rect(-3, -9, 6, 18).fill(0xff9500);
+    this.safetyCar.addChild(scBody, this.scLight);
+    this.safetyCar.visible = false;
+    this.track.carLayer.addChild(this.safetyCar);
 
     const quit = new Button({ label: 'Quit', width: 80, height: 36, fontSize: 16, center: true, onClick: () => this.quit() });
     quit.position.set(theme.designWidth - 452 - 92, 14);
@@ -307,6 +322,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   update(): void {
     this.camera.update();
     this.rain.update();
+    this.updateSafetyCar();
   }
 
   private async runRace(): Promise<void> {
@@ -430,6 +446,36 @@ export class RaceScreen extends Screen implements HumanSeat {
       await wait(250);
       return;
     }
+    if (event.type === 'incident') {
+      const what = event.kind === 'vsc' ? ['VIRTUAL SAFETY CAR', `Next ${event.rounds} rounds: max speed ${this.race.f1Config.safetyCar.vscMaxSpeed}.`, 0xf5c518]
+        : event.kind === 'sc' ? ['SAFETY CAR', `Next ${event.rounds} rounds: the field bunches up, max speed ${this.race.f1Config.safetyCar.safetyCarMaxSpeed}.`, 0xf5c518]
+        : ['RED FLAG', 'The race stops. Everyone lines up and restarts.', 0xff3b30];
+      await this.banner(what[0] as string, what[1] as string, what[2] as number, 2000);
+      this.refreshFlag();
+      return;
+    }
+    if (event.type === 'bunch') {
+      this.refreshFlag();
+      await Promise.all(
+        event.moves.map((m) => {
+          const c = this.race.cars.find((x) => x.name === m.car);
+          const v = c ? this.cars.get(c.id) : undefined;
+          return v ? v.drive(m.to, m.lane, 60) : Promise.resolve();
+        }),
+      );
+      return;
+    }
+    if (event.type === 'redFlag') {
+      await this.banner('RED FLAG RESTART', 'Lined up in order. Gear 1, engines cooled, fresh tires.', 0xff3b30, 2200);
+      for (const c of this.race.cars) this.cars.get(c.id)?.place(c.distance, c.lane);
+      this.refreshFlag();
+      return;
+    }
+    if (event.type === 'greenFlag') {
+      this.refreshFlag();
+      await this.banner('GREEN FLAG', 'Racing again!', 0x2ec27e, 1200);
+      return;
+    }
     if (event.type === 'raceStopped') {
       this.refreshWeather();
       await this.banner('RACE STOPPED', event.reason === 'snow' ? 'Snow on the track. The order now is the result.' : event.reason);
@@ -527,6 +573,15 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'penalty':
         this.bubble(view, 'Penalty!', 0xff3b30);
         break;
+      case 'crash':
+        this.bubble(view, 'CRASH!', 0xff3b30);
+        sound.play('crash');
+        this.camera.follow(() => view.position);
+        this.smoke(view);
+        this.smoke(view);
+        await view.spinTo(view.distance, view.lane);
+        await view.shake();
+        break;
       case 'ers':
         this.bubble(view, `⚡ ERS +${event.spaces}`, 0x39d0ff);
         sound.play('boost');
@@ -565,10 +620,10 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   /** A big message across the race view for a moment. */
-  private async banner(title: string, detail: string): Promise<void> {
+  private async banner(title: string, detail: string, color = 0xff3b30, ms = 2600): Promise<void> {
     const box = new Container();
-    box.addChild(new Graphics().roundRect(-420, -80, 840, 160, 22).fill({ color: 0x0b0e12, alpha: 0.92 }).stroke({ width: 4, color: 0xff3b30 }));
-    const t = new Text({ text: title, style: { fontFamily: theme.font, fontSize: 56, fontWeight: '900', fill: 0xff3b30 } });
+    box.addChild(new Graphics().roundRect(-420, -80, 840, 160, 22).fill({ color: 0x0b0e12, alpha: 0.92 }).stroke({ width: 4, color }));
+    const t = new Text({ text: title, style: { fontFamily: theme.font, fontSize: 56, fontWeight: '900', fill: color } });
     t.anchor.set(0.5);
     t.y = -24;
     const d = new Text({ text: detail, style: { fontFamily: theme.font, fontSize: 22, fill: theme.colors.text } });
@@ -578,7 +633,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     box.position.set(theme.designWidth / 2, PLAYMAT_TOP / 2);
     this.addChild(box);
     sound.play('siren');
-    await wait(2600);
+    await wait(ms);
     box.destroy({ children: true });
   }
 
@@ -602,6 +657,36 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.rain.set(strength, state === 'snow');
     if (state === 'light' || state === 'heavy') sound.rain(strength);
     else sound.stopRain();
+  }
+
+  /** The VSC / safety car box at the top, and the safety car on the track. */
+  private refreshFlag(): void {
+    const n = this.race.neutral;
+    const out = !!n?.started;
+    this.safetyCar.visible = out && n?.kind === 'sc';
+    if (!out || !n) {
+      this.flagText.text = '';
+      this.flagPanel.clear();
+      return;
+    }
+    this.flagText.text = `${n.kind === 'vsc' ? 'VSC' : 'SAFETY CAR'} · max speed ${this.race.speedCap()} · ${Math.max(1, n.roundsLeft)} round${n.roundsLeft === 1 ? '' : 's'}`;
+    this.flagPanel.clear().roundRect(384, 118, this.flagText.width + 24, 36, 8).fill(0xf5c518);
+  }
+
+  /** The safety car drives just ahead of the leader, lights flashing. */
+  private updateSafetyCar(): void {
+    if (!this.safetyCar.visible) return;
+    const leader = this.race.raceOrder()[0];
+    const view = leader ? this.cars.get(leader.id) : undefined;
+    if (!view) return;
+    const p = this.track.pose(view.distance + 1.6, 0);
+    const q = this.track.pose(view.distance + 1.6, 1);
+    const x = (p.x + q.x) / 2;
+    const y = (p.y + q.y) / 2;
+    this.safetyCar.position.set(this.safetyCar.x + (x - this.safetyCar.x) * 0.15, this.safetyCar.y + (y - this.safetyCar.y) * 0.15);
+    this.safetyCar.children[0].rotation = p.angle;
+    this.scLight.rotation = p.angle;
+    this.scLight.tint = Math.floor(performance.now() / 250) % 2 === 0 ? 0xff9500 : 0x2f8cff;
   }
 
   /** Blue sparks behind a car using ERS. */
@@ -665,6 +750,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   private refreshStandings(): void {
     const race = this.race;
     this.refreshWeather();
+    this.refreshFlag();
     const finished = race.cars.filter((c) => c.finished).sort((a, b) => a.place - b.place);
     const order = race.raceOrder();
     const lead = order[0]?.distance ?? 0;

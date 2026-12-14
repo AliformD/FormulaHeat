@@ -99,10 +99,13 @@ export class Bot implements Driver {
     let best: { score: number; gear: number; cards: Card[]; pit: boolean } | null = null;
     for (const option of race.gearOptions(car)) {
       for (const cards of cardChoices(car.hand, playable, option.gear)) {
-        const guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra;
+        const cap = race.speedCap();
+        let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra;
+        if (cap !== null) guess = Math.min(guess, cap);
         // Be careful: for corners, count Stress as a bit higher than average.
         const stressCount = cards.filter((c) => c.kind === 'stress').length;
-        const speed = Math.ceil(guess + (mistake ? 0 : stressCount * 0.5));
+        let speed = Math.ceil(guess + (mistake ? 0 : stressCount * 0.5));
+        if (cap !== null) speed = Math.min(speed, cap);
         const engineLeft = car.engine.length - option.heatCost;
         const cornerHeat = race.heatForCorners(car, car.distance, car.distance + speed, speed);
 
@@ -318,6 +321,7 @@ export class Bot implements Driver {
     const reach = car.distance + 4 + race.rules.slipstreamSpaces;
     const owed = race.heatForCorners(car, turn.startDistance, reach, worstSpeed);
     const keep = this.profile.aggression > 0.7 ? 1 : 2;
+    if (race.speedCap() !== null) return false; // No point under the safety car.
     if (this.wouldMissStop(race, car, 4)) return false;
     if (car.engine.length - cost < Math.max(keep, owed)) return false;
     if (race.f1.tires) {
@@ -350,7 +354,7 @@ export class Bot implements Driver {
    */
   wantsErs(race: Race, car: CarState): boolean {
     const option = race.ersOption(car);
-    if (!option) return false;
+    if (!option || race.speedCap() !== null) return false;
     const turn = race.turnOf(car);
     if (this.wouldMissStop(race, car, option.spaces)) return false;
     const reach = car.distance + option.spaces;

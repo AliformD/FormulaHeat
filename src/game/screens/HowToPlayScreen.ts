@@ -54,7 +54,7 @@ const pages: { title: string; lines: string[] }[] = [
       'Every car must pit at least once (or drops behind). Leaving the pits gives a boost: soft +3.',
       'ERS battery (10): brake under a corner\'s speed to charge. Right after a corner: 2 for +3 spaces.',
       'Weather: rain lowers corner limits (-2 light, -3 heavy). Rain tires cancel it. Snow stops the race.',
-      'Crashes and blowouts can bring out the safety car, which bunches everyone up.',
+      'Crash (6+ over a limit) = out. Crashes bring the VSC, the safety car (bunches up) or a red flag.',
     ],
   },
 ];
