@@ -1,4 +1,4 @@
-import { autoPit, emptyTrack, fixTurn } from '../../engine/trackEditor';
+import { autoPit, editorLimits, emptyTrack, fixTurn } from '../../engine/trackEditor';
 import type { Segment, TrackFile } from '../../engine/trackFile';
 import { cornerRadius, SPACE_LENGTH } from '../draw/trackGeometry';
 import type { Point } from '../draw/trackPath';
@@ -16,8 +16,23 @@ import { closeLoop } from './layout';
  */
 
 export interface SketchOptions {
-  /** About how many spaces long the track should be. */
+  /** About how many spaces long the track should be (scales the drawing to fit). */
   targetSpaces?: number;
+  /**
+   * How many drawing pixels make one track space. When this is set the drawing
+   * is used 1:1 (one grid square = one space) and targetSpaces is ignored.
+   */
+  spacePx?: number;
+}
+
+/** How many spaces long a drawing is right now, counting the gap back to the start. */
+export function sketchSpaces(points: Point[], spacePx: number): { drawn: number; gap: number } {
+  if (points.length < 2) return { drawn: 0, gap: 0 };
+  let drawn = 0;
+  for (let i = 1; i < points.length; i++) drawn += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  const a = points[0];
+  const b = points[points.length - 1];
+  return { drawn: drawn / spacePx, gap: Math.hypot(a.x - b.x, a.y - b.y) / spacePx };
 }
 
 /** Points along the drawing, evenly spaced, closed back to the start. */
@@ -75,6 +90,55 @@ export function sketchLength(points: Point[]): number {
   return total;
 }
 
+/**
+ * The corner speed whose curve (in the game) is this long for this turn, or
+ * null if no speed fits (the curve is wider than the fastest corner).
+ */
+function speedForArc(spaces: number, turnDeg: number): number | null {
+  const radius = (spaces * SPACE_LENGTH) / ((Math.abs(turnDeg) * Math.PI) / 180);
+  const speed = Math.round((radius - 34) / 26);
+  if (speed > 10) return null;
+  return Math.max(1, speed);
+}
+
+/**
+ * A bend from the drawing ("this long, turning this much") as track pieces.
+ * A bend that fits one corner is one corner. A wider sweep than the fastest
+ * corner (speed 10) becomes a few fast corners with short straights between,
+ * so the pieces still follow the drawing.
+ */
+function arcToPieces(spaces: number, deg: number, startDir: number): { seg: Segment; dir: number }[] {
+  const out: { seg: Segment; dir: number }[] = [];
+  const sign = Math.sign(deg);
+  const speed = speedForArc(spaces, deg);
+  if (speed !== null) {
+    const length = (cornerRadius(speed) * Math.abs((deg * Math.PI) / 180)) / SPACE_LENGTH;
+    out.push({ seg: { type: 'corner', spaces: Math.max(1, Math.min(8, Math.round(length))), turn: deg, speed }, dir: startDir + (deg * Math.PI) / 360 });
+    // A very tight scribble is shorter than the slowest corner: nothing left over.
+    return out;
+  }
+  // Too wide for one corner: split the turn into parts (15° steps), each a speed-10 corner.
+  const steps = Math.abs(deg) / 15;
+  const k = Math.max(2, Math.ceil(Math.abs(deg) / 45));
+  const parts = Array.from({ length: k }, (_, i) => Math.floor((steps * (i + 1)) / k) - Math.floor((steps * i) / k)).filter((n) => n > 0);
+  const cornerLen = (turn: number) => (cornerRadius(10) * ((turn * Math.PI) / 180)) / SPACE_LENGTH;
+  const used = parts.reduce((sum, n) => sum + cornerLen(n * 15), 0);
+  const gap = Math.max(0, spaces - used) / parts.length;
+  let dir = startDir;
+  let carry = gap / 2;
+  parts.forEach((n, i) => {
+    const straight = Math.round(carry);
+    if (straight >= 1) out.push({ seg: { type: 'straight', spaces: straight }, dir });
+    carry = carry - straight + (i === parts.length - 1 ? gap / 2 : gap);
+    const turn = sign * n * 15;
+    out.push({ seg: { type: 'corner', spaces: Math.max(1, Math.min(8, Math.round(cornerLen(n * 15)))), turn, speed: 10 }, dir: dir + (turn * Math.PI) / 360 });
+    dir += (turn * Math.PI) / 180;
+  });
+  const last = Math.round(carry);
+  if (last >= 1) out.push({ seg: { type: 'straight', spaces: last }, dir });
+  return out;
+}
+
 /** Turn a drawing into a track. Returns null if the drawing is too small or too messy. */
 export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackFile | null {
   if (raw.length < 8 || sketchLength(raw) < 200) return null;
@@ -83,7 +147,7 @@ export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackF
   const pts = smooth(resample(raw, N), 3, 2);
   const total = sketchLength(pts);
   const step = total / N;
-  const spacePx = total / target; // drawing pixels per track space
+  const spacePx = options.spacePx ?? total / target; // drawing pixels per track space
 
   // Direction at each point, and the bend (direction change per step).
   const heading = pts.map((p, i) => {
@@ -121,20 +185,17 @@ export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackF
   }
 
   // Runs to pieces. Each piece remembers the drawing's direction at its middle.
+  // Any run that turns 15° or more becomes corners, even a gentle one that looked
+  // "straight", so the shape doesn't slowly twist away from the drawing.
   type Piece = { seg: Segment; dir: number };
   const pieces: Piece[] = [];
   for (const r of runs) {
-    const length = r.count * step;
+    const spaces = (r.count * step) / spacePx;
     const deg = Math.round(((r.turn * 180) / Math.PI) / 15) * 15;
-    const dir = heading[(r.from + Math.floor(r.count / 2)) % N];
-    if (r.corner && Math.abs(deg) >= 15) {
-      const radiusDrawing = length / Math.abs(r.turn);
-      const radiusGame = (radiusDrawing / spacePx) * SPACE_LENGTH;
-      const speed = Math.max(1, Math.min(10, Math.round((radiusGame - 34) / 26)));
-      const seg: Segment = { type: 'corner', spaces: Math.max(1, Math.min(8, Math.round(length / spacePx))), turn: Math.max(-180, Math.min(180, deg)), speed };
-      pieces.push({ seg, dir });
+    if (Math.abs(deg) >= 15) {
+      pieces.push(...arcToPieces(spaces, Math.max(-180, Math.min(180, deg)), heading[r.from]));
     } else {
-      pieces.push({ seg: { type: 'straight', spaces: Math.max(1, Math.round(length / spacePx)) }, dir });
+      pieces.push({ seg: { type: 'straight', spaces: Math.max(1, Math.round(spaces)) }, dir: heading[(r.from + Math.floor(r.count / 2)) % N] });
     }
   }
   // Join neighbouring straights (keeping the longer one's direction).
@@ -153,24 +214,23 @@ export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackF
   }
   if (!merged.some((p) => p.seg.type === 'corner')) return null;
 
-  // Long gentle bends come out as many small corners: join corners that turn the
-  // same way when only a tiny straight (2 spaces or less) sits between them.
-  for (let i = 0; i + 2 < merged.length; ) {
-    const a = merged[i].seg;
-    const mid = merged[i + 1].seg;
-    const b = merged[i + 2].seg;
-    if (a.type === 'corner' && mid.type === 'straight' && b.type === 'corner' && mid.spaces <= 2 && Math.sign(a.turn) === Math.sign(b.turn) && Math.abs(a.turn + b.turn) <= 180) {
-      merged[i].seg = { type: 'corner', spaces: Math.min(8, a.spaces + mid.spaces + b.spaces), turn: a.turn + b.turn, speed: Math.min(a.speed, b.speed) };
-      merged.splice(i + 1, 2);
-    } else i++;
-  }
+  // Hand wobble can cut one corner into bits: join corners that turn the same way
+  // (with at most 1 space of straight between) when one corner of that size fits.
   for (let i = 0; i + 1 < merged.length; ) {
     const a = merged[i].seg;
-    const b = merged[i + 1].seg;
+    const midIsStraight = merged[i + 1].seg.type === 'straight' && merged[i + 1].seg.spaces <= 1 && i + 2 < merged.length;
+    const b = midIsStraight ? merged[i + 2].seg : merged[i + 1].seg;
+    const between = midIsStraight ? merged[i + 1].seg.spaces : 0;
     if (a.type === 'corner' && b.type === 'corner' && Math.sign(a.turn) === Math.sign(b.turn) && Math.abs(a.turn + b.turn) <= 180) {
-      merged[i].seg = { type: 'corner', spaces: Math.min(8, a.spaces + b.spaces), turn: a.turn + b.turn, speed: Math.min(a.speed, b.speed) };
-      merged.splice(i + 1, 1);
-    } else i++;
+      const spaces = a.spaces + between + b.spaces;
+      const speed = speedForArc(spaces, a.turn + b.turn);
+      if (speed !== null && spaces <= 8) {
+        merged[i].seg = { type: 'corner', spaces, turn: a.turn + b.turn, speed };
+        merged.splice(i + 1, midIsStraight ? 2 : 1);
+        continue;
+      }
+    }
+    i++;
   }
 
   // Start on the longest straight: its first part is the finish straight, the rest is the grid at the end.
@@ -190,6 +250,14 @@ export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackF
   const half = Math.max(4, Math.round(finish.spaces / 2));
   ordered[0] = { type: 'straight', spaces: Math.max(4, finish.spaces - half) };
   ordered.push({ type: 'straight', spaces: half });
+  // A piece can be at most 20 spaces: cut longer straights in two.
+  for (let i = 0; i < ordered.length; i++) {
+    const seg = ordered[i];
+    if (seg.type === 'straight' && seg.spaces > editorLimits.maxPieceSpaces) {
+      const first = Math.ceil(seg.spaces / 2);
+      ordered.splice(i, 1, { type: 'straight', spaces: first }, { type: 'straight', spaces: seg.spaces - first });
+    }
+  }
 
   let file: TrackFile = {
     ...emptyTrack(),

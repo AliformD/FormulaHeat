@@ -42,6 +42,24 @@ describe('draw a track', () => {
     expect(spaces).toBeLessThan(95);
   });
 
+  it('one grid square = one space: a 20 x 10 square loop is about 60 spaces', () => {
+    const sq = 36;
+    const t = sketchToTrack(drawPolygon([[0, 0], [20 * sq, 0], [20 * sq, 10 * sq], [0, 10 * sq]], 0.02), { spacePx: sq })!;
+    expect(isClosed(t)).toBe(true);
+    const spaces = t.segments.reduce((a, s) => a + s.spaces, 0);
+    expect(spaces).toBeGreaterThan(50);
+    expect(spaces).toBeLessThan(66);
+    expect(t.segments.every((s) => s.spaces <= 20)).toBe(true);
+  });
+
+  it('a bigger drawing makes a longer track (no rescaling)', () => {
+    const sq = 36;
+    const small = sketchToTrack(drawPolygon([[0, 0], [16 * sq, 0], [16 * sq, 8 * sq], [0, 8 * sq]], 0.02), { spacePx: sq })!;
+    const big = sketchToTrack(drawPolygon([[0, 0], [32 * sq, 0], [32 * sq, 14 * sq], [0, 14 * sq]], 0.02), { spacePx: sq })!;
+    const len = (t: typeof small) => t.segments.reduce((a, s) => a + s.spaces, 0);
+    expect(len(big)).toBeGreaterThan(len(small) + 25);
+  });
+
   it('gives up on a scribble that is too small', () => {
     expect(sketchToTrack([{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0 }])).toBeNull();
   });
