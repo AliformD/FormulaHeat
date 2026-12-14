@@ -11,6 +11,7 @@ import { botSpeedFactor, saveSettings, settings, type BotSpeed } from '../settin
 import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
+import { Coach } from '../race/Coach';
 import { RainOverlay } from '../race/RainOverlay';
 import { randomOffer } from '../../engine/upgrades';
 import { createCar } from '../draw/drawCar';
@@ -58,6 +59,9 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly colors = new Map<number, number>();
   private readonly seats: Map<number, Seat>;
   private pausePanel: Container | null = null;
+  /** Tutorial only: the coach with tips. */
+  private readonly coach: Coach | null;
+  private humanTurns = 0;
   private readonly keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape') this.togglePause();
   };
@@ -154,6 +158,8 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.playmat.enableClicks();
     this.playmat.onPreview = (car, p) => this.drawGhost(car, p);
     this.addChild(this.playmat, this.curtain);
+    this.coach = setup.tutorial ? new Coach(theme.designWidth / 2 + 120, 120) : null;
+    if (this.coach) this.addChild(this.coach);
     this.refreshStandings();
   }
 
@@ -324,6 +330,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       await this.playmat.show(car, false);
       const wet = !!this.race.weather && this.race.weather.wetSectors(1) > 0;
       const options: Compound[] = this.race.weather ? (wet ? ['inter', 'wet', 'medium', 'soft'] : ['soft', 'medium', 'hard', 'inter']) : ['soft', 'medium', 'hard'];
+      await this.coach?.tip('tires');
       const answer = await this.playmat.ask(
         'Pick your starting tires',
         wet
@@ -371,6 +378,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   private async runRace(): Promise<void> {
     await this.camera.showAll(false);
+    await this.coach?.tip('welcome');
     await this.pickUpgrades();
     if (this.race.f1.tires) await this.pickStartingTires();
     await this.startLights();
@@ -389,12 +397,14 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.applySpeed();
     await this.passTo(car);
     await this.focusOn(car);
+    if (this.coach) await this.coachPlan(car);
     return this.playmat.plan(car);
   }
 
   async choosePit(car: CarState): Promise<{ compound: Compound; refreshDeck: boolean }> {
     await this.passTo(car);
     await this.playmat.show(car);
+    await this.coach?.tip('pitstop');
     const race = this.race;
     const options = (race.isWet(car) ? (['inter', 'wet', 'soft', 'medium', 'hard'] as Compound[]) : (['soft', 'medium', 'hard', 'inter', 'wet'] as Compound[])).filter(
       (c) => car.tireSets[c] > 0,
@@ -422,14 +432,33 @@ export class RaceScreen extends Screen implements HumanSeat {
     return { compound, refreshDeck };
   }
 
+  /** Tutorial: tips before a human plans a turn. */
+  private async coachPlan(car: CarState): Promise<void> {
+    const coach = this.coach!;
+    this.humanTurns++;
+    if (this.humanTurns === 1) {
+      await coach.tip('plan');
+      await coach.tip('corners');
+    } else if (this.humanTurns === 3 || car.hand.some((c) => c.kind === 'heat')) {
+      await coach.tip('heat');
+    }
+    const r = this.race;
+    if (r.requiredStops > car.pitStops && r.canPit(car) && r.track.pit) {
+      const lapPos = car.distance % r.track.spaces;
+      if (r.lapOf(car) >= 1 || lapPos > r.track.spaces * 0.55) await coach.tip('pit');
+    }
+  }
+
   async askBoost(car: CarState): Promise<boolean> {
     const speed = this.race.turnOf(car).speed;
+    await this.coach?.tip('boost');
     const answer = await this.playmat.ask('Boost?', `Pay 1 Heat to flip cards until a speed card shows, and add it to your speed (now ${speed}). Careful near corners!`, ['Boost', 'No boost']);
     return answer === 'Boost';
   }
 
   async askSlipstream(car: CarState): Promise<boolean> {
     void car;
+    await this.coach?.tip('slipstream');
     const answer = await this.playmat.ask('Slipstream?', 'A car is right next to you or just ahead. Move 2 more spaces for free. Your speed stays the same for corners.', ['Slipstream', 'No thanks']);
     return answer === 'Slipstream';
   }
@@ -438,6 +467,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     const turn = this.race.turnOf(car);
     const reach = car.distance + spaces;
     const extra = this.race.heatForCorners(car, turn.startDistance, reach, turn.speed) - this.race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
+    await this.coach?.tip('ers');
     const warn = extra > 0 ? ` ⚠ That reaches a corner: +${extra} Heat.` : '';
     const answer = await this.playmat.ask(
       `Deploy ERS? (battery ${car.ers})`,
@@ -449,6 +479,7 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   async askDiscard(car: CarState): Promise<number[]> {
     await this.passTo(car);
+    await this.coach?.tip('discard');
     return this.playmat.discard(car);
   }
 
@@ -540,6 +571,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'adrenaline':
         this.bubble(view, '+1 adrenaline', 0x2f8cff);
         await this.drive(view, event.to, event.lane);
+        if (this.controller.isHuman(car)) await this.coach?.tip('adrenaline');
         break;
       case 'boost':
         this.bubble(view, `Boost +${event.got}`, theme.colors.accent);
@@ -556,6 +588,7 @@ export class RaceScreen extends Screen implements HumanSeat {
           this.bubble(view, `-${event.heatPaid} Heat`, 0xffb21f);
           sound.play('squeal');
           sound.play('heat');
+          if (this.controller.isHuman(car)) await this.coach?.tip('cornerHeat');
         }
         break;
       case 'spinout':
@@ -563,6 +596,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         sound.play('skid');
         this.camera.follow(() => view.position);
         await view.spinTo(event.backTo, event.lane);
+        if (this.controller.isHuman(car)) await this.coach?.tip('spin');
         break;
       case 'overtake':
         this.bubble(view, 'Overtake!', 0xe8322b);
@@ -645,6 +679,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
         if (this.controller.isHuman(car) || event.place === 1) sound.play('cheer');
         await wait(500);
+        if (this.controller.isHuman(car)) await this.coach?.tip('finish');
         break;
     }
   }

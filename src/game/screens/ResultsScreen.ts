@@ -1,4 +1,5 @@
-import { Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Text } from 'pixi.js';
+import { createCar } from '../draw/drawCar';
 import type { CarState } from '../../engine/car';
 import { bestLap, pointsFor } from '../../engine/points';
 import { sound } from '../audio/sound';
@@ -92,10 +93,74 @@ export class ResultsScreen extends Screen {
       button.position.set(1200, 160 + i * 80);
       this.addChild(button);
     });
+
+    this.addChild(this.podium(rows));
+    // Confetti when a human player makes the podium.
+    this.confettiLeft = rows.some((r) => r.human && r.place >= 1 && r.place <= 3) ? 260 : 0;
+    this.addChild(this.confetti);
+  }
+
+  private readonly confetti = new Container();
+  private readonly bits: { g: Graphics; vx: number; vy: number; spin: number }[] = [];
+  private confettiLeft = 0;
+
+  /** The top three on a podium, with their cars on top. */
+  private podium(rows: ResultRow[]): Container {
+    const box = new Container();
+    const base = 860;
+    const spots = [
+      { place: 2, x: 1190, h: 120 },
+      { place: 1, x: 1310, h: 170 },
+      { place: 3, x: 1430, h: 90 },
+    ];
+    for (const spot of spots) {
+      const r = rows.find((x) => x.place === spot.place);
+      const block = new Graphics().roundRect(spot.x, base - spot.h, 115, spot.h, 6).fill(spot.place === 1 ? 0xf5c518 : spot.place === 2 ? 0xc0c7d0 : 0xd4a373);
+      const num = new Text({ text: String(spot.place), style: { fontFamily: theme.font, fontSize: 52, fontWeight: '900', fill: 0x1b1b1b } });
+      num.anchor.set(0.5);
+      num.position.set(spot.x + 57, base - spot.h / 2);
+      box.addChild(block, num);
+      if (!r) continue;
+      const car = createCar(r.color);
+      car.rotation = -Math.PI / 2;
+      car.scale.set(1.4);
+      car.position.set(spot.x + 57, base - spot.h - 34);
+      const name = new Text({ text: r.name, style: { fontFamily: theme.font, fontSize: 18, fontWeight: '800', fill: r.human ? theme.colors.accent : theme.colors.text } });
+      name.anchor.set(0.5, 1);
+      name.position.set(spot.x + 57, base - spot.h - 64);
+      box.addChild(car, name);
+    }
+    return box;
   }
 
   onShow(): void {
     sound.play('cheer');
+  }
+
+  override update(deltaMs: number): void {
+    const dt = Math.min(deltaMs, 50) / 16.7;
+    if (this.confettiLeft > 0) {
+      const n = Math.min(this.confettiLeft, 3);
+      this.confettiLeft -= n;
+      const colors = [0xff5a1f, 0xf5c518, 0x2f8cff, 0x2ec27e, 0xff3b6b, 0xffffff];
+      for (let i = 0; i < n; i++) {
+        const g = new Graphics().rect(-5, -3, 10, 6).fill(colors[Math.floor(Math.random() * colors.length)]);
+        g.position.set(Math.random() * theme.designWidth, -20);
+        g.rotation = Math.random() * Math.PI;
+        this.confetti.addChild(g);
+        this.bits.push({ g, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3, spin: (Math.random() - 0.5) * 0.3 });
+      }
+    }
+    for (let i = this.bits.length - 1; i >= 0; i--) {
+      const b = this.bits[i];
+      b.g.x += b.vx * dt + Math.sin(b.g.y / 40) * 0.6 * dt;
+      b.g.y += b.vy * dt;
+      b.g.rotation += b.spin * dt;
+      if (b.g.y > theme.designHeight + 20) {
+        b.g.destroy();
+        this.bits.splice(i, 1);
+      }
+    }
   }
 }
 
