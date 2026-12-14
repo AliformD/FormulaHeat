@@ -412,9 +412,11 @@ export class Bot implements Driver {
   wantsSlipstream(race: Race, car: CarState): boolean {
     // Only take it if it doesn't add any Heat to pay.
     const turn = race.turnOf(car);
-    if (this.wouldMissStop(race, car, race.rules.slipstreamSpaces)) return false;
+    const spaces = race.slipstreamSpaces(car);
+    if (this.wouldMissStop(race, car, spaces)) return false;
+    // Slipstream doesn't add speed, but every corner line it carries you past is checked.
     const without = race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
-    const withIt = race.heatForCorners(car, turn.startDistance, car.distance + race.rules.slipstreamSpaces, turn.speed);
+    const withIt = race.heatForCorners(car, turn.startDistance, car.distance + spaces, turn.speed);
     return withIt <= without;
   }
 

@@ -19,8 +19,8 @@ export type RaceEvent =
   | { type: 'cooldown'; car: string; amount: number }
   | { type: 'boost'; car: string; flipped: string[]; got: number; speed: number; to: number; lane: number }
   | { type: 'slipstream'; car: string; from: number; to: number; lane: number }
-  | { type: 'corner'; car: string; limit: number; speed: number; heatPaid: number }
-  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number; lane: number }
+  | { type: 'corner'; car: string; limit: number; speed: number; heatPaid: number; lineAt?: number; printed?: number }
+  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number; lane: number; lineAt?: number }
   | { type: 'discard'; car: string; cards: string[] }
   | { type: 'reshuffle'; car: string; cards: number }
   | { type: 'lap'; car: string; lap: number; of: number }

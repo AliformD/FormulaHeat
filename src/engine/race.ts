@@ -425,13 +425,18 @@ export class Race {
     );
   }
 
+  /** How many spaces a slipstream would move this car this turn (upgrades can add more). */
+  slipstreamSpaces(car: CarState): number {
+    return this.rules.slipstreamSpaces + this.turnOf(car).mods.slipstreamBonus;
+  }
+
   /** Step 4: move extra spaces for free. Does NOT add to your speed for corners. */
   slipstream(car: CarState, take: boolean): void {
     const turn = this.expectStep(car, 'slipstream');
     if (take) {
       if (!this.canSlipstream(car)) throw new Error(`${car.name} has no car to slipstream.`);
       const from = car.distance;
-      this.moveCar(car, this.rules.slipstreamSpaces + turn.mods.slipstreamBonus);
+      this.moveCar(car, this.slipstreamSpaces(car));
       turn.slipstreamed = true;
       if (car.distance > from) {
         car.stats.slipstreams++;
@@ -494,7 +499,7 @@ export class Race {
       if (this.f1.tires) this.wearTires(car, turn.speed, crossing.corner.speed);
       if (over <= car.engine.length) {
         this.payHeat(car, over);
-        this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over });
+        this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over, lineAt: crossing.lineAt, printed: crossing.corner.speed });
         if (this.f1.ers) this.chargeErs(car, turn.speed, crossing.corner.speed);
         continue;
       }
@@ -1029,7 +1034,7 @@ export class Race {
     car.gear = 1;
     car.stats.spinOuts++;
     turn.spunOut = true;
-    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance, lane: car.lane });
+    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance, lane: car.lane, lineAt });
   }
 
   /** Take the top card of the deck. If the deck is empty, shuffle the discard pile into a new deck first. */

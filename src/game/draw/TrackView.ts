@@ -32,6 +32,8 @@ export class TrackView extends Container {
   /** Wet track sheen, one Graphics per sector (drawn under the cars). */
   private readonly wetLayer = new Container();
   private readonly wetSectors: Graphics[] = [];
+  /** Each corner's speed sign, by the space its line comes after. */
+  private readonly cornerSigns = new Map<number, Container>();
 
   constructor(file: TrackFile) {
     super();
@@ -84,6 +86,41 @@ export class TrackView extends Container {
     const color = state === 'snow' ? 0xffffff : 0x5b8fd6;
     const alpha = state === 'snow' ? 0.55 : state === 'heavy' ? 0.38 : 0.22;
     g.stroke({ width: TRACK_WIDTH + 6, color, alpha, cap: 'butt', join: 'round' });
+  }
+
+  /**
+   * Show a speed check at a corner: the sign pops and a tag says how it went
+   * (green = speed OK, orange = Heat paid, red = spin out). Every corner line
+   * you cross gets its own check, so two corners in one move show two tags.
+   */
+  showCornerCheck(lineAt: number, text: string, color: number): Promise<void> {
+    const after = ((lineAt % this.data.spaces) + this.data.spaces) % this.data.spaces;
+    const sign = this.cornerSigns.get(after);
+    if (!sign) return Promise.resolve();
+    const tag = new Container();
+    const label = new Text({ text, style: { fontFamily: theme.font, fontSize: 20, fontWeight: '900', fill: 0x111111 } });
+    label.anchor.set(0.5);
+    const w = label.width + 22;
+    const bg = new Graphics().roundRect(-w / 2, -17, w, 34, 17).fill(color).stroke({ width: 3, color: 0x111111 });
+    tag.addChild(bg, label);
+    tag.position.set(sign.x, sign.y - 42);
+    this.effectLayer.addChild(tag);
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const step = () => {
+        const t = (performance.now() - start) / 1400;
+        sign.scale.set(1 + 0.35 * Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI)));
+        tag.alpha = t < 0.75 ? 1 : Math.max(0, 1 - (t - 0.75) / 0.25);
+        tag.y = sign.y - 42 - Math.min(1, t * 4) * 10;
+        if (t < 1 && !tag.destroyed) requestAnimationFrame(step);
+        else {
+          sign.scale.set(1);
+          if (!tag.destroyed) tag.destroy({ children: true });
+        }
+      };
+      requestAnimationFrame(step);
+      setTimeout(resolve, 350);
+    });
   }
 
   /** Small "S1, S2, S3" signs where each weather sector starts. */
@@ -220,6 +257,7 @@ export class TrackView extends Container {
       sign.addChild(bg, label);
       sign.position.set(signPos.x, signPos.y);
       layer.addChild(sign);
+      this.cornerSigns.set(corner.afterSpace, sign);
     }
     return layer;
   }

@@ -8,7 +8,7 @@ import { Race } from '../../engine/race';
 import { botNames } from '../../engine/simulate';
 import { animationSettings, ease, tween, wait } from '../anim/tween';
 import { botSpeedFactor, saveSettings, settings, type BotSpeed, type CameraMode } from '../settings';
-import { nextCorner } from '../../engine/track';
+import { cornersCrossed, nextCorner } from '../../engine/track';
 import { TrackView } from '../draw/TrackView';
 import { PLAYMAT_TOP, Playmat, type MovePreview } from '../playmat/Playmat';
 import { Camera } from '../race/Camera';
@@ -461,19 +461,33 @@ export class RaceScreen extends Screen implements HumanSeat {
     return answer === 'Boost';
   }
 
+  /** A warning when extra free spaces would carry a car past more corner lines. */
+  private cornerWarning(car: CarState, spaces: number): string {
+    const turn = this.race.turnOf(car);
+    const before = this.race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
+    const after = this.race.heatForCorners(car, turn.startDistance, car.distance + spaces, turn.speed);
+    const newLines = cornersCrossed(this.race.track, car.distance, car.distance + spaces).length;
+    if (after > car.engine.length) return ` ⚠ That takes you past a corner line too fast: you would SPIN OUT.`;
+    if (after > before) return ` ⚠ That takes you past a corner line: +${after - before} Heat.`;
+    if (newLines > 0) return ' It takes you past a corner line, but your speed is OK there.';
+    return '';
+  }
+
   async askSlipstream(car: CarState): Promise<boolean> {
-    void car;
     await this.coach?.tip('slipstream');
-    const answer = await this.playmat.ask('Slipstream?', 'A car is right next to you or just ahead. Move 2 more spaces for free. Your speed stays the same for corners.', ['Slipstream', 'No thanks']);
+    const spaces = this.race.slipstreamSpaces(car);
+    const answer = await this.playmat.ask(
+      'Slipstream?',
+      `A car is right next to you or just ahead. Move ${spaces} more spaces for free. Your speed for corners stays ${this.race.turnOf(car).speed}.${this.cornerWarning(car, spaces)}`,
+      ['Slipstream', 'No thanks'],
+    );
     return answer === 'Slipstream';
   }
 
   async askErs(car: CarState, cost: number, spaces: number): Promise<boolean> {
     const turn = this.race.turnOf(car);
-    const reach = car.distance + spaces;
-    const extra = this.race.heatForCorners(car, turn.startDistance, reach, turn.speed) - this.race.heatForCorners(car, turn.startDistance, car.distance, turn.speed);
     await this.coach?.tip('ers');
-    const warn = extra > 0 ? ` ⚠ That reaches a corner: +${extra} Heat.` : '';
+    const warn = this.cornerWarning(car, spaces);
     const answer = await this.playmat.ask(
       `Deploy ERS? (battery ${car.ers})`,
       `Spend ${cost} battery to move ${spaces} more spaces. Your speed for corners stays ${turn.speed}.${warn}`,
@@ -589,6 +603,12 @@ export class RaceScreen extends Screen implements HumanSeat {
         await this.drive(view, event.to, event.lane);
         break;
       case 'corner':
+        if (event.lineAt !== undefined) {
+          const ok = event.heatPaid === 0;
+          const text = ok ? `${event.speed} ✓` : `${event.speed} > ${event.limit}: -${event.heatPaid} Heat`;
+          const check = this.track.showCornerCheck(event.lineAt, text, ok ? 0x2ec27e : 0xffb21f);
+          if (settings.botSpeed !== 'instant' || this.controller.isHuman(car)) await check;
+        }
         if (event.heatPaid > 0) {
           this.bubble(view, `-${event.heatPaid} Heat`, 0xffb21f);
           sound.play('squeal');
@@ -597,6 +617,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         }
         break;
       case 'spinout':
+        if (event.lineAt !== undefined) void this.track.showCornerCheck(event.lineAt, `${event.speed} > ${event.limit}: SPIN!`, 0xff3b30);
         this.bubble(view, 'SPIN OUT!', 0xff3b30);
         sound.play('skid');
         if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
