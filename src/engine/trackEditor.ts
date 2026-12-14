@@ -30,8 +30,29 @@ function browserStore(): TextStore | null {
   }
 }
 
-/** A simple starting track: a rounded rectangle with 4 corners. */
-export function newTrack(id = `custom-${Date.now().toString(36)}`): TrackFile {
+/** A new id for a track made in the editor. */
+export function newTrackId(): string {
+  return `custom-${Date.now().toString(36)}`;
+}
+
+/**
+ * A blank track to build piece by piece: just the finish straight.
+ * Add pieces until the end meets the start again.
+ */
+export function emptyTrack(id = newTrackId()): TrackFile {
+  return {
+    id,
+    name: 'My Track',
+    description: 'Made in the track editor.',
+    defaultLaps: 2,
+    startHeading: 0,
+    segments: [{ type: 'straight', spaces: 10 }],
+    scenery: { grandstands: [2, 3, 4, 5], trees: 30, ground: 'grass' },
+  };
+}
+
+/** A simple ready-made track: a rounded rectangle with 4 corners (a closed loop). */
+export function newTrack(id = newTrackId()): TrackFile {
   return {
     id,
     name: 'My Track',
@@ -39,17 +60,17 @@ export function newTrack(id = `custom-${Date.now().toString(36)}`): TrackFile {
     defaultLaps: 2,
     startHeading: 0,
     segments: [
-      { type: 'straight', spaces: 10 },
+      { type: 'straight', spaces: 8 },
       { type: 'corner', spaces: 3, turn: 90, speed: 4 },
-      { type: 'straight', spaces: 6 },
+      { type: 'straight', spaces: 7 },
       { type: 'corner', spaces: 3, turn: 90, speed: 3 },
-      { type: 'straight', spaces: 10 },
+      { type: 'straight', spaces: 13 },
       { type: 'corner', spaces: 3, turn: 90, speed: 4 },
       { type: 'straight', spaces: 6 },
       { type: 'corner', spaces: 3, turn: 90, speed: 5 },
       { type: 'straight', spaces: 4 },
     ],
-    pit: { entryAfterSpace: 44, exitSpace: 3, side: 'right' },
+    pit: { entryAfterSpace: 46, exitSpace: 3, side: 'right' },
     scenery: { grandstands: [2, 3, 4, 5], trees: 30, ground: 'grass' },
   };
 }
@@ -71,9 +92,9 @@ export function totalTurn(file: TrackFile): number {
   return file.segments.reduce((sum, s) => sum + (s.type === 'corner' ? s.turn : 0), 0);
 }
 
-/** A new piece to add: a straight, or a 90 degree right-hand corner. */
-export function defaultPiece(type: Segment['type']): Segment {
-  return type === 'straight' ? { type: 'straight', spaces: 4 } : { type: 'corner', spaces: 3, turn: 90, speed: 4 };
+/** A new piece to add: a straight, or a 90 degree corner (right unless `left`). */
+export function defaultPiece(type: Segment['type'], left = false): Segment {
+  return type === 'straight' ? { type: 'straight', spaces: 4 } : { type: 'corner', spaces: 3, turn: left ? -90 : 90, speed: 4 };
 }
 
 /** Turn a piece into the other type (keeps its length). */

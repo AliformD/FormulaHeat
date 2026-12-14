@@ -25,6 +25,10 @@ export interface TrackGeometry {
   spaceTurn: number[];
   /** How much each straight was stretched to close the loop (1 = not at all). For checking. */
   straightScales: number[];
+  /** Where the last piece ends, and which way it points. */
+  end: Pose;
+  /** How far the end is from the start, in pixels (0 when the loop is closed). */
+  gap: number;
 }
 
 /** Where a spot on the track is, and which way it points. */
@@ -39,7 +43,12 @@ interface Piece {
   turn: number; // radians, + = right
 }
 
-export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH): TrackGeometry {
+/**
+ * Lays out the track pieces. With `close` on (for racing), the straights are
+ * stretched a little so the end meets the start. With it off (the track
+ * editor), every piece is drawn at its real size, so you see the gap.
+ */
+export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH, close = true): TrackGeometry {
   const pieces: Piece[] = file.segments.map((s) => {
     if (s.type === 'straight') return { kind: s.type, spaces: s.spaces, baseLength: s.spaces * spaceLength, turn: 0 };
     // A corner's size comes from its speed: slow = tight, fast = wide sweep.
@@ -68,7 +77,7 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH): Trac
 
   // 2. The loop may not quite close. Stretch or shrink the straights as
   //    little as possible so the end meets the start (least squares).
-  const scales = solveStraightScales(straightDirs, cornerSum);
+  const scales = close ? solveStraightScales(straightDirs, cornerSum) : straightDirs.map(() => 1);
   const scaleOf = new Map(straightIdx.map((idx, k) => [idx, scales[k]]));
 
   // 3. Walk again, making points every few pixels.
@@ -112,6 +121,9 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH): Trac
     distance += length;
   });
 
+  // An open track (editor) ends where it ends: add the last point so nothing wraps back to the start.
+  if (!close) push(x, y, heading, distance);
+
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const s of samples) {
     bounds.minX = Math.min(bounds.minX, s.x);
@@ -119,7 +131,19 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH): Trac
     bounds.maxX = Math.max(bounds.maxX, s.x);
     bounds.maxY = Math.max(bounds.maxY, s.y);
   }
-  return { samples, length: distance, spaceStarts, spaceLengths, spaces: spaceStarts.length, bounds, spaceTurn, straightScales: scales };
+  const end = { x, y, angle: heading };
+  return {
+    samples,
+    length: distance,
+    spaceStarts,
+    spaceLengths,
+    spaces: spaceStarts.length,
+    bounds,
+    spaceTurn,
+    straightScales: scales,
+    end,
+    gap: Math.hypot(x, y),
+  };
 }
 
 /** How wide a corner is drawn, from its speed limit. Slow corners are tight. */

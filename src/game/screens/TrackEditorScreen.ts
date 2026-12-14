@@ -8,19 +8,18 @@ import {
   deleteCustomTrack,
   editorLimits,
   editorProblems,
-  fixTurn,
+  emptyTrack,
   loadCustomTracks,
   newTrack,
   saveCustomTrack,
   switchPieceType,
-  totalTurn,
   trackFromJson,
   trackSpaces,
   trackToJson,
   turnAngles,
 } from '../../engine/trackEditor';
 import type { Scenery, Segment, TrackFile } from '../../engine/trackFile';
-import { fitStraights, layoutWarnings } from '../editor/layout';
+import { closeLoop, closureProblems, isClosed, layoutWarnings, openGap } from '../editor/layout';
 import { TrackPreview } from '../editor/TrackPreview';
 import { builtInTracks, defaultSetup, newSeed, refreshTracks } from '../race/raceSetup';
 import { theme } from '../theme';
@@ -48,6 +47,7 @@ export class TrackEditorScreen extends Screen {
   private listTop = 0;
   /** True once the track has changes that aren't saved. */
   private dirty = false;
+  private readonly undoStack: TrackFile[] = [];
   /** The last track picked in "Start from", so the arrows keep stepping from it. */
   private openPick = 'new';
 
@@ -62,7 +62,7 @@ export class TrackEditorScreen extends Screen {
 
   constructor(start?: TrackFile) {
     super();
-    this.track = start ? copyTrack(start) : newTrack();
+    this.track = start ? copyTrack(start) : emptyTrack();
     const c = theme.colors;
     this.addChild(new Graphics().rect(0, 0, theme.designWidth, theme.designHeight).fill(c.background));
     const title = new Text({ text: 'Track editor', style: { fontFamily: theme.font, fontSize: 40, fontWeight: '900', fill: c.text } });
@@ -85,8 +85,8 @@ export class TrackEditorScreen extends Screen {
     this.addChild(this.stats, this.problemsText, this.toast);
 
     const bottom: [string, () => void, boolean?][] = [
-      ['Fix the turn', () => this.change(fixTurn(this.track))],
-      ['Fit straights', () => this.fit()],
+      ['Close the loop', () => this.close()],
+      ['Undo', () => this.undo()],
       ['Save', () => this.save(), true],
       ['Test drive', () => this.testDrive(), true],
       ['Copy as text', () => void askText('Track file (copy this text to share or keep the track):', trackToJson(this.track), { multiline: true, readOnly: true, okLabel: 'Close' })],
@@ -119,6 +119,15 @@ export class TrackEditorScreen extends Screen {
 
   /** Replace the track with a changed copy, and redraw everything. */
   private change(next: TrackFile): void {
+    this.undoStack.push(this.track);
+    if (this.undoStack.length > 60) this.undoStack.shift();
+    const wasClosed = isClosed(this.track);
+    // Keep the pit lane at the end of the lap when the length changes.
+    if (next.pit) next = { ...next, pit: { ...autoPit(next).pit!, side: next.pit.side } };
+    if (!wasClosed && isClosed(next)) {
+      if (!next.pit) next = autoPit(next);
+      this.say('The loop is closed! Ready to test drive.');
+    }
     this.track = next;
     this.dirty = true;
     this.selected = Math.min(this.selected, this.track.segments.length - 1);
@@ -132,15 +141,35 @@ export class TrackEditorScreen extends Screen {
     this.change(next);
   }
 
+  private undo(): void {
+    const prev = this.undoStack.pop();
+    if (!prev) {
+      this.say('Nothing to undo.', false);
+      return;
+    }
+    this.track = prev;
+    this.dirty = true;
+    this.selected = Math.min(this.selected, this.track.segments.length - 1);
+    this.refresh();
+  }
+
+  /** Everything that stops this track being raced. */
+  private blockingProblems(): string[] {
+    const rules = editorProblems(this.track, builtInTracks.map((b) => b.id)).filter((p) => !p.includes('360'));
+    return [...closureProblems(this.track), ...rules];
+  }
+
   private refresh(): void {
     this.buildSettings();
     this.buildPieceEditor();
     this.buildList();
-    this.preview.show(this.track, this.selected);
+    this.preview.show(this.track, this.selected, true);
     const t = this.track;
     const corners = t.segments.filter((s) => s.type === 'corner').length;
-    this.stats.text = `${trackSpaces(t)} spaces · ${corners} corners · turns ${totalTurn(t)}° of 360°${this.dirty ? '  · not saved' : ''}`;
-    const problems = [...editorProblems(t, builtInTracks.map((b) => b.id)), ...layoutWarnings(t)];
+    const closed = isClosed(t);
+    const where = closed ? 'loop closed ✓' : `end is ${openGap(t).toFixed(1)} spaces from the start`;
+    this.stats.text = `${trackSpaces(t)} spaces · ${corners} corners · ${where}${this.dirty ? '  · not saved' : ''}`;
+    const problems = [...this.blockingProblems(), ...(closed ? layoutWarnings(t) : [])];
     this.problemsText.style.fill = problems.length ? 0xff8a80 : 0x7ee081;
     this.problemsText.text = problems.length ? problems.slice(0, 5).map((p) => `• ${p}`).join('\n') : 'Ready to race!';
   }
@@ -154,7 +183,8 @@ export class TrackEditorScreen extends Screen {
     const name = new Button({ label: `Name: ${t.name}`, width: w, height: 56, fontSize: 22, onClick: () => void this.rename() });
     this.settingsBox.addChild(name);
 
-    const choices = [...builtInTracks, ...loadCustomTracks()];
+    const oval = { ...newTrack('template-oval'), name: 'Simple oval' };
+    const choices = [oval, ...builtInTracks, ...loadCustomTracks()];
     const open = new Stepper<string>(
       'Start from',
       ['new', ...choices.map((c) => c.id)],
@@ -164,9 +194,10 @@ export class TrackEditorScreen extends Screen {
         this.openPick = id;
         const v = choices.find((c) => c.id === id);
         if (!v) return;
-        const isBuiltIn = builtInTracks.includes(v);
+        const isBuiltIn = builtInTracks.includes(v) || v === oval;
         const copy = isBuiltIn ? copyTrack(v, `custom-${Date.now().toString(36)}`) : copyTrack(v);
-        if (isBuiltIn) copy.name = `${v.name} (my copy)`;
+        if (isBuiltIn) copy.name = v === oval ? 'My Track' : `${v.name} (my copy)`;
+        this.undoStack.push(this.track);
         this.track = copy;
         this.selected = 0;
         this.listTop = 0;
@@ -201,7 +232,8 @@ export class TrackEditorScreen extends Screen {
     this.settingsBox.addChild(open, laps, pit, ground);
 
     const fresh = new Button({ label: 'New track', width: 250, height: 46, fontSize: 20, center: true, onClick: () => {
-      this.track = newTrack();
+      this.undoStack.push(this.track);
+      this.track = emptyTrack();
       this.selected = 0;
       this.listTop = 0;
       this.dirty = false;
@@ -221,7 +253,7 @@ export class TrackEditorScreen extends Screen {
     const w = 520;
     const seg = this.track.segments[this.selected];
     const head = new Text({
-      text: `Piece ${this.selected + 1} of ${this.track.segments.length}`,
+      text: `Piece ${this.selected + 1} of ${this.track.segments.length}${this.selected === 0 ? ' (the finish straight, always first)' : ''}`,
       style: { fontFamily: theme.font, fontSize: 24, fontWeight: '800', fill: theme.colors.accent },
     });
     this.pieceBox.addChild(head);
@@ -244,30 +276,27 @@ export class TrackEditorScreen extends Screen {
       this.pieceBox.addChild(r);
     });
 
+    // New pieces go after the picked one (pick the last piece to keep building forward).
     const y = 36 + 4 * 60;
-    const small = (label: string, x: number, onClick: () => void, enabled = true) => {
-      const b = new Button({ label, width: 98, height: 46, fontSize: 17, center: true, onClick });
-      b.position.set(x, y);
+    const small = (label: string, x: number, row: number, onClick: () => void, enabled = true) => {
+      const b = new Button({ label, width: 166, height: 44, fontSize: 18, center: true, onClick });
+      b.position.set(x, y + row * 50);
       b.enabled = enabled;
       this.pieceBox.addChild(b);
     };
     const n = this.track.segments.length;
     const roomForMore = n < editorLimits.maxPieces;
-    small('+ Straight', 0, () => this.insert('straight'), roomForMore);
-    small('+ Corner', 105, () => this.insert('corner'), roomForMore);
-    small('Move ▲', 210, () => this.move(-1), this.selected > 1);
-    small('Move ▼', 315, () => this.move(1), this.selected > 0 && this.selected < n - 1);
-    small('Remove', 420, () => this.removePiece(), n > 2 && this.selected > 0);
-    if (this.selected === 0) {
-      const note = new Text({ text: 'Piece 1 is the finish straight: it stays first.', style: { fontFamily: theme.font, fontSize: 16, fill: theme.colors.textDim } });
-      note.position.set(0, y + 52);
-      this.pieceBox.addChild(note);
-    }
+    small('+ Straight', 0, 0, () => this.insert('straight'), roomForMore);
+    small('+ Left turn ↰', 177, 0, () => this.insert('corner', true), roomForMore);
+    small('+ Right turn ↱', 354, 0, () => this.insert('corner'), roomForMore);
+    small('Move ▲', 0, 1, () => this.move(-1), this.selected > 1);
+    small('Move ▼', 177, 1, () => this.move(1), this.selected > 0 && this.selected < n - 1);
+    small('Remove', 354, 1, () => this.removePiece(), n > 1 && this.selected > 0);
   }
 
-  private insert(type: Segment['type']): void {
+  private insert(type: Segment['type'], left = false): void {
     const next = copyTrack(this.track);
-    next.segments.splice(this.selected + 1, 0, defaultPiece(type));
+    next.segments.splice(this.selected + 1, 0, defaultPiece(type, left));
     this.selected += 1;
     this.keepPitOnTrack(next);
     this.change(next);
@@ -366,19 +395,23 @@ export class TrackEditorScreen extends Screen {
     this.change({ ...copyTrack(this.track), name: name.trim().slice(0, 40) });
   }
 
-  private fit(): void {
-    const fitted = fitStraights(this.track);
-    if (!fitted) {
-      this.say('No neat shape found. Try changing a corner.', false);
+  /** Change straight lengths (and corner angles a little) so the end meets the start. */
+  private close(): void {
+    if (isClosed(this.track)) {
+      this.say('The loop is already closed.');
       return;
     }
-    this.change(fitted);
-    this.say('Straights fitted.');
+    const closed = closeLoop(this.track);
+    if (!closed) {
+      this.say("Can't close it by changing straights. Add or change corners so the end points back at the start.", false);
+      return;
+    }
+    this.change(closed);
+    this.say('Loop closed by changing straight lengths.');
   }
 
   private save(): void {
-    const rules = editorProblems(this.track, builtInTracks.map((b) => b.id));
-    if (rules.length) {
+    if (this.blockingProblems().length) {
       this.say('Fix the problems in red first.', false);
       return;
     }
@@ -393,7 +426,7 @@ export class TrackEditorScreen extends Screen {
   }
 
   private testDrive(): void {
-    if (editorProblems(this.track, builtInTracks.map((b) => b.id)).length) {
+    if (this.blockingProblems().length) {
       this.say('Fix the problems in red first.', false);
       return;
     }
