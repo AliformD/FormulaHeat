@@ -128,7 +128,7 @@ export class Race {
         exitBoost: 0,
         ers: this.f1.ers ? this.f1Config.ers.start : 0,
         place: 0,
-        stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1 },
+        stats: { spinOuts: 0, heatPaid: 0, boosts: 0, slipstreams: 0, lapRounds: [], lapStartRound: 1, speedTotal: 0, turns: 0 },
       };
       const startCards = [
         ...this.cardMaker.makeMany(this.rules.startingDeck),
@@ -344,6 +344,8 @@ export class Race {
     }
     turn.speed = speed;
     car.lastSpeed = speed;
+    car.stats.speedTotal += speed;
+    car.stats.turns++;
 
     const from = car.distance;
     const blocked = this.moveCar(car, speed);
