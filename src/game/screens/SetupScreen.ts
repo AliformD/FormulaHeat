@@ -2,6 +2,8 @@ import { weatherModeNames, type WeatherMode } from '../../engine/weather';
 import { Graphics, Text } from 'pixi.js';
 import type { BotSkill } from '../../engine/bot';
 import { allTracks, defaultSetup, newSeed, type RaceSetup } from '../race/raceSetup';
+import type { TrackFile } from '../../engine/trackFile';
+import { TrackPreview } from '../editor/TrackPreview';
 import { theme } from '../theme';
 import { Button } from '../ui/Button';
 import { Stepper } from '../ui/Stepper';
@@ -13,6 +15,7 @@ import { TitleScreen } from './TitleScreen';
 export class SetupScreen extends Screen {
   private readonly setup: RaceSetup = defaultSetup();
   private readonly summary: Text;
+  private readonly preview = new TrackPreview(700, 400);
 
   constructor() {
     super();
@@ -69,6 +72,8 @@ export class SetupScreen extends Screen {
     this.summary = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 20, fill: c.textDim, wordWrap: true, wordWrapWidth: 700, lineHeight: 28 } });
     this.summary.position.set(800, 170);
     this.addChild(this.summary);
+    this.preview.position.set(800, 440);
+    this.addChild(this.preview);
 
     const start = new Button({ label: 'Start race', primary: true, width: 300, center: true, onClick: () => this.start() });
     start.position.set(90, 130 + rows.length * 60 + 20);
@@ -78,10 +83,16 @@ export class SetupScreen extends Screen {
     this.refresh();
   }
 
+  private previewOf: TrackFile | null = null;
+
   private refresh(): void {
     const s = this.setup;
     const total = s.humans.length + s.bots;
     const t = s.track;
+    if (this.previewOf !== t) {
+      this.preview.show(t);
+      this.previewOf = t;
+    }
     this.summary.text =
       `${t.name}\n${t.description ?? ''}\n\n` +
       `${total} car${total === 1 ? '' : 's'}: ${s.humans.length} human, ${s.bots} bot${s.bots === 1 ? '' : 's'}.\n` +
