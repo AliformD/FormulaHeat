@@ -104,8 +104,8 @@ describe('upgrade cards', () => {
     race.endReact(a);
     race.slipstream(a, false);
     race.checkCorners(a);
-    // Medium wears 2.0 x (1 + 2 over) = 6, halved = 3. Plus the charge... none (over the printed speed).
-    expect(a.tire.wear).toBe(97);
+    // Medium wears 2.0 x (1 + 1.0 x 2 over to the power 1.5) = 7.66, halved = 3.83. Plus the charge... none (over the printed speed).
+    expect(a.tire.wear).toBeCloseTo(96.17, 1);
   });
 
   it('bots play upgrade cards and finish', () => {

@@ -236,7 +236,9 @@ export class Bot implements Driver {
     }
     const left = car.tire.wear - wear;
     let cost = wear * this.wearWeight(race, car);
-    if (!mistake && left < cfg.wear.blowoutBelow + 2 * cfg.tires[car.tire.compound].wearRate) {
+    // Even on a sloppy turn a bot sees a blowout coming; it just leaves less spare.
+    const spare = mistake ? 0 : 2 * cfg.tires[car.tire.compound].wearRate;
+    if (left < cfg.wear.blowoutBelow + spare) {
       const away = race.spacesToPitEntry(car);
       const canLimp = away !== null && away - speed <= cfg.wear.limpInSpaces && away - speed >= 0;
       cost += canLimp ? 6 : 40;
@@ -251,7 +253,7 @@ export class Bot implements Driver {
    * less spare wear it has, the more careful it gets.
    */
   wearWeight(race: Race, car: CarState): number {
-    const base = 0.22 - this.profile.aggression * 0.12;
+    const base = 0.3 - this.profile.aggression * 0.14;
     const cfg = race.f1Config;
     const cornersLeft = this.cornersUntilStop(race, car);
     const need = this.wearNeed(race, car.tire.compound, cornersLeft) / 2;
