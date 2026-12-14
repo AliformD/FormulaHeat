@@ -22,7 +22,7 @@ import type { Scenery, Segment, TrackFile } from '../../engine/trackFile';
 import { closeLoop, closureProblems, isClosed, layoutWarnings, openGap } from '../editor/layout';
 import { TrackPreview } from '../editor/TrackPreview';
 import { DrawPad } from '../editor/DrawPad';
-import { sketchToTrack } from '../editor/sketch';
+import { buildGeometry, sampleAt, SPACE_LENGTH } from '../draw/trackGeometry';
 import { builtInTracks, defaultSetup, newSeed, refreshTracks } from '../race/raceSetup';
 import { theme } from '../theme';
 import { Button } from '../ui/Button';
@@ -43,6 +43,13 @@ const ROW_H = 31;
  * drawn as you go, check it, save it, and take it for a test drive.
  * Saved tracks show up in every track list (single race, Grand Prix, season).
  */
+/** A direction in words: 0 = right (east), 90 = down (south). */
+function compass(deg: number): string {
+  const names = ['right →', 'down-right ↘', 'down ↓', 'down-left ↙', 'left ←', 'up-left ↖', 'up ↑', 'up-right ↗'];
+  const nearest = names[Math.round(deg / 45) % 8];
+  return deg % 45 === 0 ? nearest : `${deg}° (about ${nearest})`;
+}
+
 export class TrackEditorScreen extends Screen {
   private track: TrackFile;
   private selected = 0;
@@ -258,14 +265,19 @@ export class TrackEditorScreen extends Screen {
     const w = 520;
     const seg = this.track.segments[this.selected];
     const head = new Text({
-      text: `Piece ${this.selected + 1} of ${this.track.segments.length}${this.selected === 0 ? ' (the finish straight, always first)' : ''}`,
+      text: `Piece ${this.selected + 1} of ${this.track.segments.length}${this.selected === 0 ? ' (the finish straight)' : ''}`,
       style: { fontFamily: theme.font, fontSize: 24, fontWeight: '800', fill: theme.colors.accent },
     });
     this.pieceBox.addChild(head);
     if (!seg) return;
 
     const rows: Container[] = [];
-    rows.push(new Stepper<Segment['type']>('Type', ['straight', 'corner'], seg.type, (v) => (v === 'straight' ? 'Straight' : 'Corner'), () => this.editPiece(switchPieceType), w));
+    if (this.selected === 0) {
+      // The finish straight stays a straight, but you can turn the whole track.
+      const headings = Array.from({ length: 24 }, (_, i) => i * 15);
+      const now = (((this.track.startHeading ?? 0) % 360) + 360) % 360;
+      rows.push(new Stepper('Start points', headings, now - (now % 15), (d) => compass(d), (d) => this.change({ ...copyTrack(this.track), startHeading: d }), w));
+    } else rows.push(new Stepper<Segment['type']>('Type', ['straight', 'corner'], seg.type, (v) => (v === 'straight' ? 'Straight' : 'Corner'), () => this.editPiece(switchPieceType), w));
     const spaceValues = Array.from({ length: editorLimits.maxPieceSpaces }, (_, i) => i + 1);
     rows.push(new Stepper('Spaces', spaceValues, seg.spaces, (n) => String(n), (n) => this.editPiece((s) => {
       const out = { ...s, spaces: n };
@@ -297,6 +309,41 @@ export class TrackEditorScreen extends Screen {
     small('Move ▲', 0, 1, () => this.move(-1), this.selected > 1);
     small('Move ▼', 177, 1, () => this.move(1), this.selected > 0 && this.selected < n - 1);
     small('Remove', 354, 1, () => this.removePiece(), n > 1 && this.selected > 0);
+    // Any long straight can become the finish straight (the start line moves there).
+    if (seg.type === 'straight' && this.selected > 0 && this.selected < n - 1) {
+      const startHere = new Button({ label: seg.spaces >= 8 ? 'Put the start line on this straight' : 'Start line needs a straight of 8+ spaces', width: 520, height: 44, fontSize: 18, center: true, onClick: () => this.startHere() });
+      startHere.position.set(0, 36 + 2 * 60 + 8);
+      startHere.enabled = seg.spaces >= 8;
+      this.pieceBox.addChild(startHere);
+    }
+  }
+
+  /** Move the start line to the picked straight: it splits into the grid (end of lap) and the finish straight (start). */
+  private startHere(): void {
+    const seg = this.track.segments[this.selected];
+    if (!seg || seg.type !== 'straight' || seg.spaces < 8 || this.selected === 0) return;
+    const next = copyTrack(this.track);
+    const segs = next.segments;
+    // Today's grid + finish straights join back into one straight.
+    const last = segs[segs.length - 1];
+    const joined: Segment[] = [...segs.slice(1, -1)];
+    if (last.type === 'straight' && segs[0].type === 'straight') joined.push({ type: 'straight', spaces: Math.min(20, last.spaces + segs[0].spaces) });
+    else joined.push(last, segs[0]);
+    // The picked straight is at index selected-1 in `joined`.
+    const at = this.selected - 1;
+    const grid = Math.floor(seg.spaces / 2);
+    const finish = seg.spaces - grid;
+    const pieces = [{ type: 'straight', spaces: finish } as Segment, ...joined.slice(at + 1), ...joined.slice(0, at), { type: 'straight', spaces: grid } as Segment];
+    // Point the start the way the picked straight pointed, so the track stays where it was.
+    const g = buildGeometry(this.track, SPACE_LENGTH, false);
+    const spaceIndex = this.track.segments.slice(0, this.selected).reduce((a, s2) => a + s2.spaces, 0);
+    const angle = sampleAt(g, g.spaceStarts[Math.min(spaceIndex, g.spaces - 1)]).angle;
+    next.segments = pieces;
+    next.startHeading = (Math.round((angle * 180) / Math.PI / 15) * 15 + 360) % 360;
+    this.selected = 0;
+    this.listTop = 0;
+    this.change(autoPit(next));
+    this.say('The start line moved to that straight.');
   }
 
   private insert(type: Segment['type'], left = false): void {
@@ -403,9 +450,7 @@ export class TrackEditorScreen extends Screen {
   /** "Draw a track": a drawing area; the drawing becomes track pieces. */
   private openDrawPad(): void {
     const pad = new DrawPad(
-      (points, spaces) => {
-        const made = sketchToTrack(points, { targetSpaces: spaces });
-        if (!made) return false;
+      (made) => {
         made.id = this.track.id;
         // (Removed a moment later: we're still inside the pad's own mouse event.)
         setTimeout(() => pad.destroy({ children: true }), 0);
@@ -413,7 +458,6 @@ export class TrackEditorScreen extends Screen {
         this.listTop = 0;
         this.change(made);
         this.say(isClosed(made) ? 'Track made from your drawing! Change corner speeds and lengths as you like.' : 'Track made. Press "Close the loop" to join it up.');
-        return true;
       },
       () => setTimeout(() => pad.destroy({ children: true }), 0),
     );
