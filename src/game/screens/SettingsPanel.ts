@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { sound } from '../audio/sound';
+import { songs } from '../audio/music';
 import { saveSettings, settings, type BotSpeed } from '../settings';
 import { theme } from '../theme';
 import { Button } from '../ui/Button';
@@ -40,6 +41,11 @@ export class SettingsPanel extends Container {
       new Stepper('Music volume', percents, near(percents, settings.musicVolume), pct, (v) => {
         settings.musicVolume = v;
         changed();
+      }, 680),
+      new Stepper('Race music', ['shuffle', ...songs.map((m) => m.id)], settings.raceMusic, (v) => (v === 'shuffle' ? 'Shuffle all' : (songs.find((m) => m.id === v)?.name ?? v)), (v) => {
+        settings.raceMusic = v;
+        changed();
+        sound.refreshRaceMusic();
       }, 680),
       new Stepper('Effects volume', percents, near(percents, settings.effectsVolume), pct, (v) => {
         settings.effectsVolume = v;

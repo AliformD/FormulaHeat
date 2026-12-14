@@ -225,12 +225,14 @@ export class RaceScreen extends Screen implements HumanSeat {
     const first = this.race.cars.find((c) => this.controller.isHuman(c)) ?? this.race.cars[0];
     void this.playmat.show(first, false);
     window.addEventListener('keydown', this.keyHandler);
+    sound.onSongStart = (name) => this.showSongName(name);
     sound.playMusic('race');
     void this.runRace();
   }
 
   destroy(options?: Parameters<Container['destroy']>[0]): void {
     sound.stopRain();
+    sound.onSongStart = null;
     window.removeEventListener('keydown', this.keyHandler);
     animationSettings.paused = false;
     animationSettings.speed = settings.animationSpeed;
@@ -832,6 +834,15 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   /** A big message across the race view for a moment. */
+  /** "♪ Song name" in the corner for a few seconds when a new song starts. */
+  private showSongName(name: string): void {
+    if (this.destroyed) return;
+    const t = new Text({ text: `♪  ${name}`, style: { fontFamily: theme.font, fontSize: 22, fontWeight: '900', fill: theme.colors.text, stroke: { color: 0x000000, width: 5 } } });
+    t.position.set(24, PLAYMAT_TOP - 44);
+    this.addChild(t);
+    void tween(4000, (k) => (t.alpha = k < 0.1 ? k * 10 : k > 0.8 ? (1 - k) * 5 : 1)).then(() => t.destroy());
+  }
+
   /** A big "LAP 2 / 3" flash at the top of the screen. */
   private async lapFlash(title: string, detail: string, final: boolean, ms = 1600): Promise<void> {
     const color = final ? 0xf5c518 : 0xffffff;
