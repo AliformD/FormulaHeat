@@ -1,0 +1,102 @@
+{
+  "id": "neon-strip",
+  "name": "Neon Strip",
+  "description": "A night race down the boulevard: huge straights and hard stops.",
+  "defaultLaps": 2,
+  "startHeading": 0,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 9
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 60,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -60,
+      "speed": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 90,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 11
+    },
+    {
+      "type": "straight",
+      "spaces": 8
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 30,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "straight",
+      "spaces": 11
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "trees": 4,
+    "ground": "city"
+  },
+  "pit": {
+    "entryAfterSpace": 62,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

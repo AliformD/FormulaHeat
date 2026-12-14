@@ -1,0 +1,106 @@
+{
+  "id": "valley-bowl",
+  "name": "Valley Bowl",
+  "description": "Anti-clockwise in a bowl: a plunging S at the start and a long climb home.",
+  "defaultLaps": 2,
+  "startHeading": 180,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -45,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -60,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -45,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 30,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 7,
+      "turn": -180,
+      "speed": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 6,
+      "turn": 150,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 8,
+      "turn": -165,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": -45,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3
+    ],
+    "trees": 35,
+    "ground": "grass"
+  },
+  "pit": {
+    "entryAfterSpace": 50,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "id": "lakeside-park",
+  "name": "Lakeside Park",
+  "description": "Around a lake in the city park: quick chicanes and a fast back section.",
+  "defaultLaps": 2,
+  "startHeading": 165,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 15,
+      "speed": 8
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 15,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 45,
+      "speed": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -45,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 15,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 30,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3
+    ],
+    "trees": 60,
+    "ground": "grass"
+  },
+  "pit": {
+    "entryAfterSpace": 59,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

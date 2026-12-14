@@ -1,0 +1,165 @@
+{
+  "id": "forest-ridge",
+  "name": "Forest Ridge",
+  "description": "A long run through the woods: hairpin, a famous-feeling uphill swoop, a bus-stop chicane.",
+  "defaultLaps": 2,
+  "startHeading": -30,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 45,
+      "speed": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": -75,
+      "speed": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": 90,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 45,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": -45,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 45,
+      "speed": 6
+    },
+    {
+      "type": "straight",
+      "spaces": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 30,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 30,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 60,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 30,
+      "speed": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 75,
+      "speed": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 8,
+      "turn": -120,
+      "speed": 7
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 45,
+      "speed": 7
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3,
+      4
+    ],
+    "trees": 90,
+    "ground": "grass"
+  },
+  "pit": {
+    "entryAfterSpace": 78,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

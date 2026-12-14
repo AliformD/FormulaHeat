@@ -1,0 +1,130 @@
+{
+  "id": "lone-star-ridge",
+  "name": "Lone Star Ridge",
+  "description": "Uphill into a hairpin, a snake of esses, then a mile-long straight.",
+  "defaultLaps": 2,
+  "startHeading": -105,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": -15,
+      "speed": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 75,
+      "speed": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": -75,
+      "speed": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 75,
+      "speed": 6
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": -75,
+      "speed": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 6,
+      "turn": 120,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "straight",
+      "spaces": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": -165,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 7,
+      "turn": 195,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 4
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 75,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 6
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "trees": 40,
+    "ground": "grass"
+  },
+  "pit": {
+    "entryAfterSpace": 77,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}

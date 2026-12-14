@@ -1,0 +1,113 @@
+{
+  "id": "oasis-circuit",
+  "name": "Oasis Circuit",
+  "description": "Under the floodlights in the desert: hairpins, straights and big stops.",
+  "defaultLaps": 2,
+  "startHeading": 180,
+  "segments": [
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 1,
+      "turn": 30,
+      "speed": 4
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 60,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": 45,
+      "speed": 5
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 4,
+      "turn": 60,
+      "speed": 9
+    },
+    {
+      "type": "straight",
+      "spaces": 5
+    },
+    {
+      "type": "corner",
+      "spaces": 6,
+      "turn": 150,
+      "speed": 2
+    },
+    {
+      "type": "corner",
+      "spaces": 5,
+      "turn": -150,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 2,
+      "turn": -90,
+      "speed": 2
+    },
+    {
+      "type": "straight",
+      "spaces": 1
+    },
+    {
+      "type": "corner",
+      "spaces": 6,
+      "turn": 165,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 3
+    },
+    {
+      "type": "corner",
+      "spaces": 3,
+      "turn": 90,
+      "speed": 3
+    },
+    {
+      "type": "straight",
+      "spaces": 6
+    }
+  ],
+  "scenery": {
+    "grandstands": [
+      2,
+      3,
+      4
+    ],
+    "trees": 10,
+    "ground": "desert"
+  },
+  "pit": {
+    "entryAfterSpace": 60,
+    "exitSpace": 3,
+    "side": "left"
+  }
+}
