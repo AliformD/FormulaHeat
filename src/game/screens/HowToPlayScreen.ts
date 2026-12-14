@@ -40,7 +40,8 @@ const pages: { title: string; lines: string[] }[] = [
     title: 'Tires',
     lines: [
       'Soft tires add +4 to every corner limit, medium +2, hard +1.',
-      'Going over the PRINTED speed wears your tires. Going over printed speed + bonus costs Heat.',
+      'The bonus means no Heat up to printed speed + bonus. But every point over the PRINTED speed eats tire,',
+      'and each extra point eats more than the last: using the whole soft bonus costs about a quarter of a new tire.',
       'Wear counts down from 100%. Worn tires lose their bonus. Under 5%: blowout!',
       'Soft tires can overtake: if your space is blocked and you are faster, you get past.',
       'Intermediate and wet tires cancel the rain penalty.',

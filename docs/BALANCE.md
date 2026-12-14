@@ -70,3 +70,13 @@ These are bot results: people may use the "weak" ones better.
   `tires.soft.wearRate` in `f1-rules.json`.
 - If crashes feel too common, raise `safetyCar.crashOverLimit` (now 6).
 - Card numbers are in `upgrades.json` (`value`, `effects`, `price`).
+
+## Tire wear over the printed speed (playtest, Dec 2026)
+
+Angel's rule: the tire bonus (soft +4, medium +2, hard +1) means no Heat until you pass printed speed + bonus, but going over the printed speed must eat a lot of tire, so you can't keep doing it.
+
+Wear per corner = wearRate x (1 + overFactor x points over printed ^ overPower), with overFactor 1.0 and overPower 1.5 (was linear: 1 x points). Soft at the full +4 now loses about 27% in one corner (was 15%). To make it hurt more or less, change `overFactor` in `src/data/rules/f1-rules.json`.
+
+Bots value tire wear a bit more now (base weight 0.3 - 0.14 x aggression), and still avoid a blowout on a sloppy turn.
+
+Sim, all 20 tracks, before -> after: soft starters win 17.7% -> 14.6%, medium 12.1% -> 14.1%, hard 7.8% -> 8.8%. Heat paid per car about halves (bots slow down for corners more). Blowouts per race 0.32 -> 0.42. Races about 0.75 rounds longer.

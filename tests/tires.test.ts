@@ -74,6 +74,14 @@ describe('tires', () => {
     expect(cornerWear('soft', 5, 3, defaultF1)).toBeGreaterThan(cornerWear('hard', 5, 3, defaultF1));
   });
 
+  it('every point over the printed speed costs more wear than the one before (the tire bonus is not free)', () => {
+    const w = (over: number) => cornerWear('soft', 3 + over, 3, defaultF1);
+    expect(w(2) - w(1)).toBeGreaterThan(w(1) - w(0));
+    expect(w(3) - w(2)).toBeGreaterThan(w(2) - w(1));
+    // Using the whole soft bonus (4 over) eats over a quarter of a fresh tire in one corner.
+    expect(w(4)).toBeGreaterThan(25);
+  });
+
   it('worn tires (danger zone) lose their corner bonus', () => {
     expect(tireBonus({ compound: 'soft', wear: 26 }, defaultF1)).toBe(4);
     expect(tireBonus({ compound: 'soft', wear: 25 }, defaultF1)).toBe(0);

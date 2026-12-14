@@ -21,6 +21,8 @@ export interface F1Config {
     underFactor: number;
     atFactor: number;
     overFactor: number;
+    /** 2 = each extra point over the printed speed hurts more than the one before. */
+    overPower: number;
     rainTiresOnDryFactor: number;
     dangerZone: number;
     blowoutBelow: number;
@@ -103,7 +105,7 @@ export function cornerWear(compound: Compound, speed: number, printed: number, c
   let rate = cfg.tires[compound].wearRate;
   if ((compound === 'inter' || compound === 'wet') && !wetTrack) rate *= w.rainTiresOnDryFactor;
   if (speed < printed) return rate * w.underFactor;
-  return rate * (w.atFactor + w.overFactor * (speed - printed));
+  return rate * (w.atFactor + w.overFactor * Math.pow(speed - printed, w.overPower ?? 1));
 }
 
 /** How many sets of each dry tire a car gets for a race of this many laps. */

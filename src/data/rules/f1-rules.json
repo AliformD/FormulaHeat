@@ -8,10 +8,11 @@
     "wet":    { "cornerBonus": 0, "wearRate": 1.4, "pitExitBoost": 0 }
   },
   "wear": {
-    "_about": "Wear in % per corner = wearRate x (underFactor if under printed speed, else atFactor + overFactor x points over printed speed).",
+    "_about": "Wear in % per corner = wearRate x (underFactor if under printed speed, else atFactor + overFactor x (points over PRINTED speed) ^ overPower). The tire bonus lets you go over the printed speed with no Heat, but it eats the tire fast. To tune how much going over hurts, change overFactor (bigger = more wear).",
     "underFactor": 0.3,
     "atFactor": 1.0,
     "overFactor": 1.0,
+    "overPower": 1.5,
     "rainTiresOnDryFactor": 2.0,
     "dangerZone": 25,
     "blowoutBelow": 5,

@@ -91,6 +91,9 @@ export function turnStep(e: RaceEvent): string {
       const limit = extra === 0 ? `${printed}` : `${printed} ${extra > 0 ? '+' : '−'} ${Math.abs(extra)} = ${e.limit}`;
       return e.heatPaid > 0 ? `Corner ${limit}: speed ${e.speed} → pays ${e.heatPaid} Heat` : `Corner ${limit}: speed ${e.speed} → OK, no Heat`;
     }
+    case 'wear':
+      // Small wear is normal. Big wear means the car went well over the printed speed.
+      return e.amount >= 4 ? `Tires: −${Math.round(e.amount)}% wear for going over the printed speed (${Math.max(0, Math.round(e.left))}% left)` : '';
     case 'spinout':
       return `SPIN OUT: speed ${e.speed} at a ${e.limit} corner, not enough Heat`;
     case 'crash':
