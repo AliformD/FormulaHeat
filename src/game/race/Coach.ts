@@ -19,7 +19,7 @@ export const coachTips = {
   slipstream: ['Slipstream', 'You are right behind (or next to) another car. Take 2 free spaces! It does not count as speed for corners, but it can still carry you into one.'],
   ers: ['ERS battery', 'Your battery charges when you take corners slowly. Spend it for extra spaces: cheap right after a corner, dearer elsewhere. Like slipstream, it does not count as speed for corners.'],
   pit: ['Pit stop coming up', 'You must stop once in the pits this race. Near the end of the lap, turn on "Pit: YES" on the playmat before you press Go. The pit entry has a speed limit of 2, like a corner.'],
-  pitstop: ['In the pits', 'Pick fresh tires. You can also shuffle your discard pile back into your deck. Then you rejoin at the pit exit.'],
+  pitstop: ['In the pits', 'Pick fresh tires. You can also shuffle your discard pile back into your deck. Then you wait in the pit exit lane, and next turn you drive back onto the track from there with your cards. The crew is usually quick, but now and then they have a great (or a slow) stop.'],
   discard: ['End of your turn', 'You may throw away cards you do not want (not Heat or Stress). Then you draw back up to 7 cards. Tip: keep high cards for the straights.'],
   spin: ['Spin out!', 'Not enough Heat left to pay for that corner, so you spun: back before the corner, gear 1, and Stress cards in your hand. Keep some Heat in the engine for the corners.'],
   adrenaline: ['Adrenaline', 'Cars at the back get +1 space and +1 cooldown. It helps you catch up.'],

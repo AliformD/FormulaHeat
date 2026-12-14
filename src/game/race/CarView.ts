@@ -92,38 +92,48 @@ export class CarView extends Container {
   }
 
   /**
-   * Drive through the pit lane: in, stop at the pit box for the tire change,
-   * then out to the track. `stop` runs while the car sits in its box.
+   * Drive through the pit lane: in, stop at the pit box for the tire change
+   * (`stop` runs while the car sits in its box), then on to the pit exit
+   * lane, where it waits at spot `waitT` (0 to 1) to rejoin next turn.
    */
-  async drivePitLane(toDistance: number, toLane: number, stop: () => Promise<void>): Promise<void> {
-    const pose = (t: number) => this.track.pitPose(t);
-    if (!pose(0)) {
+  async drivePitLane(waitT: number, stop: () => Promise<void>): Promise<void> {
+    if (!this.track.pitPose(0)) {
       await stop();
-      this.place(toDistance, toLane);
       return;
     }
-    const follow = (from: number, to: number, ms: number) =>
-      tween(
-        ms,
-        (t) => {
-          const p = pose(lerp(from, to, t))!;
-          const q = pose(Math.min(1, lerp(from, to, t) + 0.01))!;
-          this.position.set(p.x, p.y);
-          this.body.rotation = Math.atan2(q.y - p.y, q.x - p.x);
-        },
-        ease.inOut,
-      );
     const start = this.pitT ?? 0;
-    if (start < 0.5) await follow(start, 0.5, 900 * (0.5 - start) * 2 + 100);
+    if (start < 0.5) await this.followPit(start, 0.5, 900 * (0.5 - start) * 2 + 100);
     await stop();
-    await follow(0.5, 1, 900);
-    // Join the track at the car's spot.
-    const x = this.x;
-    const y = this.y;
-    const end = this.track.pose(toDistance, toLane);
-    await tween(260, (t) => this.position.set(lerp(x, end.x, t), lerp(y, end.y, t)));
+    await this.followPit(0.5, waitT, 700);
+    this.pitT = waitT;
+  }
+
+  /** Drive out of the pit exit lane onto the track, at the car's spot. */
+  async leavePitLane(toDistance: number, toLane: number): Promise<void> {
+    if (this.track.pitPose(0) && this.pitT !== null) {
+      await this.followPit(this.pitT, 1, 400);
+      const x = this.x;
+      const y = this.y;
+      const end = this.track.pose(toDistance, toLane);
+      await tween(260, (t) => this.position.set(lerp(x, end.x, t), lerp(y, end.y, t)));
+    }
     this.pitT = null;
     this.place(toDistance, toLane);
+  }
+
+  private followPit(from: number, to: number, ms: number): Promise<void> {
+    return tween(
+      ms,
+      (t) => {
+        const k = lerp(from, to, t);
+        const p = this.track.pitPose(k)!;
+        const q = this.track.pitPose(Math.min(1, k + 0.01))!;
+        const r = k >= 0.99 ? this.track.pitPose(0.98)! : p;
+        this.position.set(p.x, p.y);
+        this.body.rotation = k >= 0.99 ? Math.atan2(p.y - r.y, p.x - r.x) : Math.atan2(q.y - p.y, q.x - p.x);
+      },
+      ease.inOut,
+    );
   }
 
   /** Spin round and slide back (a spin out). */

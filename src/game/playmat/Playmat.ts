@@ -107,6 +107,8 @@ export class Playmat extends Container {
     });
     this.title = new Text({ text: '', style: style(22, theme.colors.text, '900') });
     this.title.position.set(1170, PLAYMAT_TOP + 22);
+    this.lapText = new Text({ text: '', style: style(30, theme.colors.accent, '900') });
+    this.lapText.position.set(34, PLAYMAT_TOP + 16);
     this.status.position.set(1390, PLAYMAT_TOP + 18);
     this.addChild(this.status);
     this.promptText = new Text({ text: '', style: style(19, theme.colors.accent, '700') });
@@ -114,8 +116,11 @@ export class Playmat extends Container {
     this.previewText = new Text({ text: '', style: style(17, theme.colors.text, '600') });
     this.previewText.position.set(1170, PLAYMAT_TOP + 120);
     this.buttons.position.set(1170, PLAYMAT_TOP + 232);
-    this.addChild(this.title, this.promptText, this.previewText, this.buttons, this.cardLayer);
+    this.addChild(this.title, this.lapText, this.promptText, this.previewText, this.buttons, this.cardLayer);
   }
+
+  /** The lap the shown car is on, big, under its name. */
+  private readonly lapText: Text;
 
   get shownCar(): CarState | null {
     return this.car;
@@ -130,7 +135,6 @@ export class Playmat extends Container {
       this.cardLayer.removeChildren();
       animate = false;
     }
-    this.title.text = `${car.name}'s car`;
     await this.sync(animate);
   }
 
@@ -138,6 +142,10 @@ export class Playmat extends Container {
   async sync(animate = true): Promise<void> {
     const car = this.car;
     if (!car) return;
+    this.title.text = `${car.name}'s car`;
+    const lap = this.race.lapOf(car);
+    this.lapText.text = car.finished ? 'FINISHED' : lap === this.race.laps && this.race.laps > 1 ? `FINAL LAP  ${lap}/${this.race.laps}` : `LAP ${lap}/${this.race.laps}`;
+    this.lapText.style.fill = lap === this.race.laps && !car.finished ? 0xf5c518 : theme.colors.accent;
     const where = this.locate(car);
     const moves: Promise<void>[] = [];
     let delay = 0;

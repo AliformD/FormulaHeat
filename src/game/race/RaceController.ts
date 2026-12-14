@@ -43,6 +43,11 @@ export class RaceController {
     private readonly animator: RaceAnimator,
   ) {}
 
+  /** How many cars humans drive. */
+  get humanCount(): number {
+    return [...this.seats.values()].filter((s) => s.kind === 'human').length;
+  }
+
   isHuman(car: CarState): boolean {
     return this.seats.get(car.id)?.kind === 'human';
   }

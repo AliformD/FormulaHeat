@@ -659,17 +659,32 @@ export class RaceScreen extends Screen implements HumanSeat {
         }
         await view.enterPitLane(this.pitSlot(car));
         break;
-      case 'pitStop':
+      case 'pitStop': {
         if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
-        await view.drivePitLane(event.to, event.lane, async () => {
+        const crew = event.crew ?? 'normal';
+        await view.drivePitLane(this.exitSlot(car), async () => {
           this.bubble(view, `${compoundNames[event.compound as Compound]} tires`, compoundColors[event.compound as Compound]);
           sound.play('pitGun');
-          await wait(250);
+          await wait(crew === 'great' ? 150 : 250);
           sound.play('pitGun');
+          if (crew === 'slow' || crew === 'bad') {
+            await wait(400);
+            this.bubble(view, crew === 'bad' ? 'Stuck wheel nut!' : 'Slow stop', crew === 'bad' ? 0xff3b30 : 0xffb21f);
+            await wait(crew === 'bad' ? 1200 : 700);
+            sound.play('pitGun');
+          } else if (crew === 'great') {
+            this.bubble(view, 'Great stop!', 0x2ec27e);
+          }
           await wait(450);
           if (event.refreshed) sound.play('shuffle');
         });
+        view.distance = event.to;
+        view.lane = event.lane;
         this.refreshStandings();
+        break;
+      }
+      case 'pitRejoin':
+        await view.leavePitLane(event.at, car.lane);
         break;
       case 'exitBoost':
         this.bubble(view, `Pit exit +${event.spaces}`, 0x2ec27e);
@@ -701,6 +716,19 @@ export class RaceScreen extends Screen implements HumanSeat {
         this.bubble(view, `🔋 +${event.amount}`, 0x39d0ff);
         sound.play('charge');
         break;
+      case 'lap': {
+        const final = event.lap === event.of;
+        const human = this.controller.isHuman(car);
+        const leader = this.race.raceOrder()[0] === car;
+        this.bubble(view, final ? 'FINAL LAP' : `Lap ${event.lap}`, final ? 0xf5c518 : 0xffffff);
+        if (human || (leader && this.controller.humanCount === 0)) {
+          await this.lapFlash(final ? 'FINAL LAP' : `LAP ${event.lap} / ${event.of}`, human ? `${car.name} starts lap ${event.lap} of ${event.of}` : `${car.name} leads`, final);
+        } else if (leader) {
+          void this.lapFlash(final ? 'FINAL LAP' : `LAP ${event.lap} / ${event.of}`, `${car.name} leads`, final, 1300);
+        }
+        if (human) await this.playmat.sync(false);
+        break;
+      }
       case 'finish':
         this.bubble(view, `P${event.place}!`, 0x2ec27e);
         if (this.controller.isHuman(car) || event.place === 1) sound.play('cheer');
@@ -711,6 +739,12 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   // ---------------------------------------------------------------------
+
+  /** A waiting spot in the pit exit lane, in a queue near the exit. */
+  private exitSlot(car: CarState): number {
+    const others = this.race.cars.filter((c) => c !== car && c.pitState === 'pitExit').length;
+    return Math.max(0.6, 0.93 - others * 0.07);
+  }
 
   /** A waiting spot in the pit lane, so cars in the pits don't sit on top of each other. */
   private pitSlot(car: CarState): number {
@@ -798,6 +832,30 @@ export class RaceScreen extends Screen implements HumanSeat {
   }
 
   /** A big message across the race view for a moment. */
+  /** A big "LAP 2 / 3" flash at the top of the screen. */
+  private async lapFlash(title: string, detail: string, final: boolean, ms = 1600): Promise<void> {
+    const color = final ? 0xf5c518 : 0xffffff;
+    const box = new Container();
+    const t = new Text({ text: title, style: { fontFamily: theme.font, fontSize: 64, fontWeight: '900', fill: color, stroke: { color: 0x000000, width: 8 } } });
+    t.anchor.set(0.5);
+    const d = new Text({ text: detail, style: { fontFamily: theme.font, fontSize: 22, fontWeight: '700', fill: theme.colors.text, stroke: { color: 0x000000, width: 5 } } });
+    d.anchor.set(0.5);
+    d.y = 52;
+    const w = Math.max(t.width, d.width) + 80;
+    box.addChild(new Graphics().roundRect(-w / 2, -54, w, 130, 20).fill({ color: 0x0b0e12, alpha: 0.75 }).stroke({ width: 3, color: final ? 0xf5c518 : theme.colors.accent }));
+    box.addChild(t, d);
+    box.position.set(theme.designWidth / 2, 190);
+    this.addChild(box);
+    sound.play(final ? 'cheer' : 'whoosh');
+    await tween(250, (k) => {
+      box.scale.set(0.6 + 0.4 * k);
+      box.alpha = k;
+    }, ease.out);
+    await wait(ms);
+    await tween(250, (k) => (box.alpha = 1 - k));
+    box.destroy({ children: true });
+  }
+
   private async banner(title: string, detail: string, color = 0xff3b30, ms = 2600): Promise<void> {
     const box = new Container();
     box.addChild(new Graphics().roundRect(-420, -80, 840, 160, 22).fill({ color: 0x0b0e12, alpha: 0.92 }).stroke({ width: 4, color }));
