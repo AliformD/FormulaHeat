@@ -100,7 +100,7 @@ export class Bot implements Driver {
     let best: { score: number; gear: number; cards: Card[]; pit: boolean } | null = null;
     for (const option of race.gearOptions(car)) {
       for (const cards of cardChoices(car.hand, playable, option.gear)) {
-        const cap = race.speedCap();
+        const cap = race.speedCap(car);
         const fx = upgradeTotals(cards);
         let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra + fx.flips * stressGuess;
         if (cap !== null) guess = Math.min(guess, cap);

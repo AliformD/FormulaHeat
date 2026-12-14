@@ -2,6 +2,9 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { Bot } from '../../engine/bot';
 import {
   botShopping,
+  gpUpgrades,
+  gridForNextRace,
+  needsDraft,
   deleteSavedChampionship,
   isFinished,
   recordRace,
@@ -68,8 +71,10 @@ export class ChampionshipScreen extends Screen {
     // The next race.
     const race = champ.races[champ.next];
     const track = allTracks.find((t) => t.id === race.trackId) ?? allTracks[0];
+    const grid = gridForNextRace(champ);
+    const gridLine = grid ? `Grid: last race's order (${grid[0]} on pole)` : needsDraft(champ) ? 'Grid: random · upgrade draft first' : 'Grid: random';
     const info = new Text({
-      text: `Next: ${track.name}\n${race.laps} lap${race.laps === 1 ? '' : 's'} · ${champ.rules === 'f1' ? `weather: ${weatherModeNames[champ.weather]}` : 'base rules'}\n\nAfter: ${champ.races
+      text: `Next: ${track.name}\n${race.laps} lap${race.laps === 1 ? '' : 's'} · ${champ.rules === 'f1' ? `weather: ${weatherModeNames[champ.weather]}` : 'base rules'}\n${gridLine}\n\nAfter: ${champ.races
         .slice(champ.next + 1)
         .map((r) => allTracks.find((t) => t.id === r.trackId)?.name ?? r.trackId)
         .join(', ') || 'that is the last race!'}`,
@@ -165,9 +170,17 @@ export class ChampionshipScreen extends Screen {
       seed: champ.seed * 1000 + champ.next,
       rules: champ.rules,
       weather: champ.weather,
-      grid: 'random',
-      upgrades: 'off',
+      // Race 1: random grid and the upgrade draft. After that: the last race's result sets the grid.
+      grid: gridForNextRace(champ) ? 'order' : 'random',
+      gridOrder: gridForNextRace(champ) ?? undefined,
+      upgrades: needsDraft(champ) ? 'draft' : 'off',
+      upgradeCount: gpUpgrades,
       decks: Object.fromEntries(champ.drivers.map((d) => [d.name, d.deck])),
+      onDrafted: (picks) => {
+        for (const d of champ.drivers) d.deck = [...d.deck, ...(picks[d.name] ?? [])];
+        champ.drafted = true;
+        saveChampionship(champ);
+      },
       onFinish: (game, rows) => {
         recordRace(
           champ,

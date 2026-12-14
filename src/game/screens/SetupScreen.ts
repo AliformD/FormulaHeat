@@ -60,11 +60,11 @@ export class SetupScreen extends Screen {
         this.fitBotNames();
         this.refresh();
       }),
-      new Stepper<NonNullable<RaceSetup['grid']>>('Starting grid', ['random', 'humans-front', 'humans-back'], 'random', (g) => ({ random: 'Random', 'humans-front': 'Humans at the front', 'humans-back': 'Humans at the back' })[g], (g) => {
+      new Stepper<NonNullable<RaceSetup['grid']>>('Starting grid', ['random', 'humans-front', 'humans-back'], 'random', (g) => ({ random: 'Random', 'humans-front': 'Humans at the front', 'humans-back': 'Humans at the back', order: 'Set order' })[g], (g) => {
         this.setup.grid = g;
         this.refresh();
       }),
-      new Stepper<NonNullable<RaceSetup['upgrades']>>('Upgrade cards', ['pick', 'random', 'off'], this.setup.upgrades ?? 'pick', (u) => ({ pick: 'Pick 2 before the race', random: '2 random', off: 'None' })[u], (u) => {
+      new Stepper<NonNullable<RaceSetup['upgrades']>>('Upgrade cards', ['pick', 'draft', 'random', 'off'], this.setup.upgrades ?? 'pick', (u) => ({ pick: 'Pick 2 before the race', draft: 'Snake draft (2 each)', random: '2 random', off: 'None' })[u], (u) => {
         this.setup.upgrades = u;
         this.refresh();
       }),

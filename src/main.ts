@@ -41,6 +41,8 @@ async function main(): Promise<void> {
     setup.laps = Number(params.get('laps') ?? 2);
     setup.weather = (params.get('weather') as WeatherMode | null) ?? 'changeable';
     setup.track = allTracks[Number(params.get('track') ?? 0)] ?? allTracks[0];
+    const upgrades = params.get('upgrades');
+    if (upgrades === 'off' || upgrades === 'pick' || upgrades === 'draft' || upgrades === 'random') setup.upgrades = upgrades;
     game.show(new RaceScreen(setup));
   } else {
     game.show(new TitleScreen());

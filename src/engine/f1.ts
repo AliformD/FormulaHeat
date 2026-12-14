@@ -56,12 +56,15 @@ export interface F1Config {
   safetyCar: {
     crashOverLimit: number;
     safetyCarPitExtraSpaces: number;
-    vscBelowSpeed: number;
     redFlagFromSpeed: number;
-    vscRounds: number;
-    safetyCarRounds: number;
-    vscMaxSpeed: number;
-    safetyCarMaxSpeed: number;
+    /** The safety car stays out a random number of rounds, from min to max. */
+    minRounds: number;
+    maxRounds: number;
+    /** How many cars count as the front row (they move exactly leaderSpaces). */
+    frontRowCars: number;
+    leaderSpaces: number;
+    /** Everyone else moves up to this many spaces, never past the car ahead. */
+    followerMaxSpaces: number;
   };
 }
 

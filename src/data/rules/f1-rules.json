@@ -46,14 +46,14 @@
     "rainTireCancel": { "inter": 2, "wet": 3 }
   },
   "safetyCar": {
-    "_about": "A spin out this many points (or more) over the corner limit is a crash: the car is out. Crashes and blowouts bring out the VSC (slow), the safety car (bunches the field up) or a red flag (stop and restart), decided by the speed of the crash.",
+    "_about": "A spin out this many points (or more) over the corner limit is a crash: the car is out. A crash, or a blowout too far from the pits to limp in, brings out the safety car (or a red flag for a huge crash). The safety car stays out for a random number of rounds (minRounds to maxRounds), kept secret until the round before it goes in. Under it: the front row moves exactly leaderSpaces, everyone else up to followerMaxSpaces, and nobody can pass the car ahead. When it comes out, every car shuffles its discard pile back into its deck, drops to gear 1 and gets a full battery; tires don't wear while it is out.",
     "crashOverLimit": 6,
     "safetyCarPitExtraSpaces": 2,
-    "vscBelowSpeed": 10,
     "redFlagFromSpeed": 16,
-    "vscRounds": 2,
-    "safetyCarRounds": 3,
-    "vscMaxSpeed": 4,
-    "safetyCarMaxSpeed": 5
+    "minRounds": 2,
+    "maxRounds": 6,
+    "frontRowCars": 2,
+    "leaderSpaces": 2,
+    "followerMaxSpaces": 5
   }
 }

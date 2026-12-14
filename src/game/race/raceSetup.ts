@@ -36,8 +36,10 @@ export interface RaceSetup {
   seed: number;
   /** Base Heat rules, or the F1 rules on top (tires, pits, ERS, weather, safety car). */
   rules: 'base' | 'f1';
-  /** Upgrade cards before the race: none, pick from offers, or random. */
-  upgrades?: 'off' | 'pick' | 'random';
+  /** Upgrade cards before the race: none, pick from offers, a snake draft from one shared table, or random. */
+  upgrades?: 'off' | 'pick' | 'draft' | 'random';
+  /** After a draft: everyone's drafted card ids, by car name (Grand Prix / season keep them). */
+  onDrafted?: (picks: Record<string, string[]>) => void;
   /** How many upgrade cards each car gets. */
   upgradeCount?: number;
   /** Upgrade cards already chosen (season mode: each player's own cards, by car name). */
@@ -49,7 +51,9 @@ export interface RaceSetup {
   /** Weather kind (F1 rules only). */
   weather?: WeatherMode;
   /** Starting grid order. */
-  grid?: 'random' | 'humans-front' | 'humans-back';
+  grid?: 'random' | 'humans-front' | 'humans-back' | 'order';
+  /** With grid 'order': car names from pole position back (Grand Prix / season: the last race's result). */
+  gridOrder?: string[];
   /** Tutorial race: the coach explains things as they happen. */
   tutorial?: boolean;
   /** Grand Prix and season mode use this to go on after the race. */

@@ -363,8 +363,10 @@ export class Playmat extends Container {
     const preview = this.previewOf(car, cards, option?.heatCost ?? 0);
     const lines: string[] = [];
     if (option?.heatCost) lines.push(`Shifting 2 gears costs ${option.heatCost} Heat.`);
-    const cap = this.race.speedCap();
-    if (cap !== null) lines.push(`🟨 ${this.race.neutral?.kind === 'vsc' ? 'VSC' : 'Safety car'}: max speed ${cap}. A low gear cools your engine!`);
+    const cap = this.race.speedCap(car);
+    if (cap !== null) {
+      lines.push(this.race.isFrontRow(car) ? `🟨 Safety car: you're in the front row, you move exactly ${cap}. A low gear cools your engine!` : `🟨 Safety car: up to ${cap} spaces, and no passing the car ahead. A low gear cools your engine!`);
+    }
     if (this.pitOn) {
       const limit = this.race.f1Config.pits.entrySpeed;
       lines.push(`🔧 Pitting: you stop at the pit entry (${preview.pitAway} spaces away). Pit limit ${limit}: each speed point over costs 1 Heat.`);
@@ -391,7 +393,7 @@ export class Playmat extends Container {
   /** Guess the move from the picked cards (Stress counted as 0, adrenaline as +1). */
   private previewOf(car: CarState, cards: Card[], shiftHeat: number): MovePreview {
     const extra = this.race.turnOf(car).hasAdrenaline ? this.race.rules.adrenaline.extraSpaces : 0;
-    const cap = this.race.speedCap();
+    const cap = this.race.speedCap(car);
     let speed = cards.reduce((s, c) => s + (c.kind === 'stress' || c.kind === 'heat' ? 0 : c.value), 0) + extra;
     if (cap !== null) speed = Math.min(speed, cap);
     const stress = cards.filter((c) => c.kind === 'stress').length;

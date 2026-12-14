@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { Bot, makeProfile } from '../../engine/bot';
 import { allF1, baseHeatOnly, compoundColors, compoundNames, type Compound } from '../../engine/f1';
-import { createRng } from '../../engine/random';
+import { createRng, type Rng } from '../../engine/random';
 import type { CarState } from '../../engine/car';
 import type { RaceEvent } from '../../engine/log';
 import { TurnPanel } from '../race/TurnPanel';
@@ -18,6 +18,8 @@ import { Coach } from '../race/Coach';
 import { Leaderboard } from '../race/Leaderboard';
 import { RainOverlay } from '../race/RainOverlay';
 import { randomOffer } from '../../engine/upgrades';
+import { Draft } from '../../engine/draft';
+import { DraftPanel } from '../race/DraftPanel';
 import { createCar } from '../draw/drawCar';
 import { SECTORS, weatherIcons } from '../../engine/weather';
 import { CarView } from '../race/CarView';
@@ -83,6 +85,13 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'humans-back':
         names = [...gridRng.shuffle(bots), ...setup.humans];
         break;
+      case 'order': {
+        // Grand Prix / season: the last race's result. Anyone missing goes to the back.
+        const all = [...setup.humans, ...bots];
+        const order = (setup.gridOrder ?? []).filter((n) => all.includes(n));
+        names = [...order, ...all.filter((n) => !order.includes(n))];
+        break;
+      }
       default:
         names = gridRng.shuffle([...setup.humans, ...bots]);
     }
@@ -95,6 +104,8 @@ export class RaceScreen extends Screen implements HumanSeat {
       f1: setup.rules === 'f1' ? allF1 : baseHeatOnly,
       weather: setup.rules === 'f1' ? (setup.weather ?? 'dry') : 'dry',
     });
+    // Test hook (only with ?watch in the address): lets a test script reach the race.
+    if (new URLSearchParams(location.search).has('watch')) (window as unknown as { fhRace?: Race }).fhRace = this.race;
 
     const seats = new Map<number, Seat>();
     const rng = createRng(setup.seed + 17);
@@ -295,7 +306,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         this.race.addUpgrades(car, own);
         continue;
       }
-      if (mode === 'off') continue;
+      if (mode === 'off' || mode === 'draft') continue;
       const seat = this.seats.get(car.id)!;
       const ids: string[] = [];
       for (let i = 0; i < count; i++) {
@@ -320,7 +331,31 @@ export class RaceScreen extends Screen implements HumanSeat {
       }
       this.race.addUpgrades(car, ids);
     }
+    if (mode === 'draft') await this.runDraft(count, rng);
     if (this.playmat.shownCar) await this.playmat.sync(false);
+  }
+
+  /**
+   * Snake draft: one table of upgrade cards, everyone picks in turn. The
+   * back of the grid picks first (it helps the cars that start behind).
+   */
+  private async runDraft(rounds: number, rng: Rng): Promise<void> {
+    const pickers = [...this.race.cars].reverse().map((c) => c.name);
+    const draft = new Draft(rng, this.race.f1, pickers, rounds, 3);
+    const carOf = (name: string) => this.race.cars.find((c) => c.name === name)!;
+    const panel = new DraftPanel(
+      draft,
+      (name) => this.colors.get(carOf(name).id) ?? 0xffffff,
+      (name) => this.seats.get(carOf(name).id)?.kind === 'human',
+    );
+    this.addChild(panel);
+    await panel.run((name, offer) => {
+      const seat = this.seats.get(carOf(name).id);
+      return seat?.kind === 'bot' ? (seat.driver as Bot).chooseUpgrade(offer) : offer[0];
+    }, this.controller.humanCount === 0 ? 120 : 450);
+    panel.destroy({ children: true });
+    for (const car of this.race.cars) this.race.addUpgrades(car, draft.picks[car.name] ?? []);
+    this.setup.onDrafted?.(draft.picks);
   }
 
   /** Before the start: every player picks tires. Bots pick by personality. */
@@ -558,11 +593,24 @@ export class RaceScreen extends Screen implements HumanSeat {
       return;
     }
     if (event.type === 'incident') {
-      const what = event.kind === 'vsc' ? ['VIRTUAL SAFETY CAR', `Next ${event.rounds} rounds: max speed ${this.race.f1Config.safetyCar.vscMaxSpeed}.`, 0xf5c518]
-        : event.kind === 'sc' ? ['SAFETY CAR', `Next ${event.rounds} rounds: the field bunches up, max speed ${this.race.f1Config.safetyCar.safetyCarMaxSpeed}.`, 0xf5c518]
+      const what = event.kind === 'sc'
+        ? ['SAFETY CAR', 'An incident on track. The safety car comes out next round.', 0xf5c518]
         : ['RED FLAG', 'The race stops. Everyone lines up and restarts.', 0xff3b30];
       await this.banner(what[0] as string, what[1] as string, what[2] as number, 2000);
       this.refreshFlag();
+      return;
+    }
+    if (event.type === 'safetyCarOut') {
+      this.refreshFlag();
+      await Promise.all([
+        this.deploySafetyCar(),
+        this.banner('SAFETY CAR', 'No overtaking. Front row moves 2, the rest up to 5. Decks shuffled, gear 1, batteries full.', 0xf5c518, 2600),
+      ]);
+      return;
+    }
+    if (event.type === 'safetyCarEnding') {
+      this.refreshFlag();
+      await this.banner('SAFETY CAR IN THIS LAP', 'Get ready: racing starts again next round!', 0xf5c518, 1800);
       return;
     }
     if (event.type === 'bunch') {
@@ -583,6 +631,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       return;
     }
     if (event.type === 'greenFlag') {
+      await this.retireSafetyCar();
       this.refreshFlag();
       await this.banner('GREEN FLAG', 'Racing again!', 0x2ec27e, 1200);
       return;
@@ -929,34 +978,92 @@ export class RaceScreen extends Screen implements HumanSeat {
     else sound.stopRain();
   }
 
-  /** The VSC / safety car box at the top, and the safety car on the track. */
+  /** The safety car box at the top, and the safety car on the track. */
   private refreshFlag(): void {
     const n = this.race.neutral;
     const out = !!n?.started;
-    this.safetyCar.visible = out && n?.kind === 'sc';
+    if (!this.scDriving) this.safetyCar.visible = out;
     if (!out || !n) {
       this.flagText.text = '';
       this.flagPanel.clear();
       return;
     }
-    this.flagText.text = `${n.kind === 'vsc' ? 'VSC' : 'SAFETY CAR'} · max speed ${this.race.speedCap()} · ${Math.max(1, n.roundsLeft)} round${n.roundsLeft === 1 ? '' : 's'}`;
+    this.flagText.text = n.endAnnounced ? 'SAFETY CAR IN THIS LAP · racing next round' : 'SAFETY CAR · no overtaking · front row 2, others up to 5';
     this.flagPanel.clear().roundRect(384, 118, this.flagText.width + 24, 36, 8).fill(0xf5c518);
+  }
+
+  /** True while the safety car drives out of (or into) the pit lane on its own. */
+  private scDriving = false;
+  /** Where the safety car is along the track (race distance in spaces) while it follows the field. */
+  private scDistance = 0;
+
+  /** Put the safety car on the track at a race distance, pointing the way of travel. */
+  private placeSafetyCar(distance: number): void {
+    const p = this.track.pose(distance, 0);
+    const q = this.track.pose(distance, 1);
+    this.safetyCar.position.set((p.x + q.x) / 2, (p.y + q.y) / 2);
+    this.safetyCar.children[0].rotation = p.angle;
+    this.scLight.rotation = p.angle;
+  }
+
+  /**
+   * The safety car comes out of the pit exit (or from just behind the
+   * leader if there is no pit lane) and drives round to the front of the pack.
+   */
+  private async deploySafetyCar(): Promise<void> {
+    const leader = this.race.raceOrder()[0];
+    const view = leader ? this.cars.get(leader.id) : undefined;
+    if (!view) return;
+    const target = view.distance + 1.6;
+    const n = this.race.track.spaces;
+    const pit = this.race.track.pit;
+    // Start from the pit exit, a little behind the leader on the same lap.
+    let from = pit ? Math.floor(target / n) * n + pit.exitSpace : target - 6;
+    while (from > target) from -= n;
+    if (target - from > n * 0.75) from = target - 6;
+    this.scDriving = true;
+    this.safetyCar.visible = true;
+    const ms = Math.min(2400, 300 + (target - from) * 60);
+    await tween(ms, (t) => this.placeSafetyCar(from + (target - from) * t), ease.inOut);
+    this.scDistance = target;
+    this.scDriving = false;
+  }
+
+  /** At the green flag the safety car pulls off into the pit lane (or just speeds away). */
+  private async retireSafetyCar(): Promise<void> {
+    if (!this.safetyCar.visible) return;
+    this.scDriving = true;
+    const from = this.scDistance;
+    const n = this.race.track.spaces;
+    const pit = this.race.track.pit;
+    let to = from + 6;
+    if (pit) {
+      let entry = Math.floor(from / n) * n + pit.entryAfterSpace + 1;
+      while (entry < from) entry += n;
+      if (entry - from <= n * 0.6) to = entry;
+    }
+    await tween(Math.min(1800, 300 + (to - from) * 50), (t) => {
+      this.placeSafetyCar(from + (to - from) * t);
+      this.safetyCar.alpha = t < 0.8 ? 1 : (1 - t) * 5;
+    }, ease.in);
+    this.safetyCar.visible = false;
+    this.safetyCar.alpha = 1;
+    this.scDriving = false;
   }
 
   /** The safety car drives just ahead of the leader, lights flashing. */
   private updateSafetyCar(): void {
     if (!this.safetyCar.visible) return;
+    this.scLight.tint = Math.floor(performance.now() / 250) % 2 === 0 ? 0xff9500 : 0x2f8cff;
+    if (this.scDriving) return;
     const leader = this.race.raceOrder()[0];
     const view = leader ? this.cars.get(leader.id) : undefined;
     if (!view) return;
-    const p = this.track.pose(view.distance + 1.6, 0);
-    const q = this.track.pose(view.distance + 1.6, 1);
-    const x = (p.x + q.x) / 2;
-    const y = (p.y + q.y) / 2;
-    this.safetyCar.position.set(this.safetyCar.x + (x - this.safetyCar.x) * 0.15, this.safetyCar.y + (y - this.safetyCar.y) * 0.15);
-    this.safetyCar.children[0].rotation = p.angle;
-    this.scLight.rotation = p.angle;
-    this.scLight.tint = Math.floor(performance.now() / 250) % 2 === 0 ? 0xff9500 : 0x2f8cff;
+    // Glide along the track (not in a straight line across the grass) to just ahead of the leader.
+    const want = view.distance + 1.6;
+    this.scDistance += (want - this.scDistance) * 0.08;
+    if (Math.abs(want - this.scDistance) > 12) this.scDistance = want;
+    this.placeSafetyCar(this.scDistance);
   }
 
   /** Blue sparks behind a car using ERS. */

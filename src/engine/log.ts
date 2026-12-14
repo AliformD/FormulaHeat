@@ -43,7 +43,9 @@ export type RaceEvent =
   | { type: 'weather'; sector: number | null; state: string }
   | { type: 'raceStopped'; reason: string }
   | { type: 'crash'; car: string; speed: number; limit: number }
-  | { type: 'incident'; kind: 'vsc' | 'sc' | 'red'; rounds: number; speed: number }
+  | { type: 'incident'; kind: 'sc' | 'red'; rounds: number; speed: number }
+  | { type: 'safetyCarOut' }
+  | { type: 'safetyCarEnding' }
   | { type: 'bunch'; moves: { car: string; to: number; lane: number }[] }
   | { type: 'greenFlag' }
   | { type: 'redFlag' }
@@ -128,11 +130,13 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
     case 'crash':
       return `💥 ${e.car} crashes at speed ${e.speed} (limit ${e.limit}) and is out!`;
     case 'incident':
-      return e.kind === 'vsc'
-        ? `🟨 Virtual safety car for ${e.rounds} rounds: everyone max speed 4.`
-        : e.kind === 'sc'
-          ? `🚨 Safety car for ${e.rounds} rounds: the field bunches up, max speed 5.`
-          : '🟥 Red flag! The race stops and restarts with everyone lined up.';
+      return e.kind === 'sc'
+        ? '🚨 Safety car! It comes out next round.'
+        : '🟥 Red flag! The race stops and restarts with everyone lined up.';
+    case 'safetyCarOut':
+      return '🚨 Safety car out: no overtaking. The front row moves 2 a turn, everyone else up to 5. Decks reshuffled, gear 1, batteries full, no tire wear.';
+    case 'safetyCarEnding':
+      return '🟨 Safety car in this lap: racing starts again next round!';
     case 'bunch':
       return '';
     case 'upgrade':
