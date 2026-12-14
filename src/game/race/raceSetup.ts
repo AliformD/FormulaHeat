@@ -35,6 +35,8 @@ export interface RaceSetup {
   weather?: WeatherMode;
   /** Starting grid order. */
   grid?: 'random' | 'humans-front' | 'humans-back';
+  /** Tutorial race: the coach explains things as they happen. */
+  tutorial?: boolean;
   /** Grand Prix and season mode use this to go on after the race. */
   onFinish?: (game: Game, rows: ResultRow[]) => void;
 }
@@ -69,4 +71,20 @@ export function defaultSetup(): RaceSetup {
 
 export function newSeed(): number {
   return 1 + Math.floor(Math.random() * 999999);
+}
+
+/** The tutorial race: short, dry, 3 easy bots, you start in the middle. */
+export function tutorialSetup(): RaceSetup {
+  return {
+    ...defaultSetup(),
+    track: builtInTracks[0],
+    laps: 2,
+    humans: ['Player 1'],
+    bots: 3,
+    botSkill: 'easy',
+    weather: 'dry',
+    upgrades: 'off',
+    grid: 'random',
+    tutorial: true,
+  };
 }

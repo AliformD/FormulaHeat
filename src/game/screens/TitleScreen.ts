@@ -8,6 +8,8 @@ import { Button } from '../ui/Button';
 import { TrackEditorScreen } from './TrackEditorScreen';
 import { RaceLogPage } from '../raceLog/RaceLogPage';
 import { SetupScreen } from './SetupScreen';
+import { RaceScreen } from './RaceScreen';
+import { tutorialSetup } from '../race/raceSetup';
 import { SettingsPanel } from './SettingsPanel';
 import { HowToPlayScreen } from './HowToPlayScreen';
 import { sound } from '../audio/sound';
@@ -201,20 +203,21 @@ export class TitleScreen extends Screen {
       text: gameInfo.tagline,
       style: { fontFamily: theme.font, fontSize: 26, fontWeight: '600', fill: c.textDim },
     });
-    tagline.position.set(left, 340);
+    tagline.position.set(left, 330);
     menu.addChild(title1, title2, tagline);
 
     const buttons = [
-      new Button({ height: 56, label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
-      new Button({ height: 56, label: 'Grand Prix', onClick: () => this.game.show(new ChampionshipSetupScreen('gp')) }),
-      new Button({ height: 56, label: 'Season', onClick: () => this.game.show(new ChampionshipSetupScreen('season')) }),
-      new Button({ height: 56, label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
-      new Button({ height: 56, label: 'Track editor', onClick: () => this.game.show(new TrackEditorScreen()) }),
-      new Button({ height: 56, label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
-      new Button({ height: 56, label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
+      new Button({ height: 52, label: 'Single race', primary: true, onClick: () => this.game.show(new SetupScreen()) }),
+      new Button({ height: 52, label: 'Tutorial race', onClick: () => this.game.show(new RaceScreen(tutorialSetup())) }),
+      new Button({ height: 52, label: 'Grand Prix', onClick: () => this.game.show(new ChampionshipSetupScreen('gp')) }),
+      new Button({ height: 52, label: 'Season', onClick: () => this.game.show(new ChampionshipSetupScreen('season')) }),
+      new Button({ height: 52, label: 'Settings', onClick: () => this.addChild(new SettingsPanel(() => {})) }),
+      new Button({ height: 52, label: 'Track editor', onClick: () => this.game.show(new TrackEditorScreen()) }),
+      new Button({ height: 52, label: 'How to play', onClick: () => this.game.show(new HowToPlayScreen()) }),
+      new Button({ height: 52, label: 'Test race (rules log)', onClick: () => this.openRaceLog() }),
     ];
     buttons.forEach((b, i) => {
-      b.position.set(left, 384 + i * 64);
+      b.position.set(left, 378 + i * 57);
       menu.addChild(b);
     });
 
