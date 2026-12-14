@@ -1,8 +1,8 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { createRng } from '../../engine/random';
 import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
 import type { TrackData } from '../../engine/track';
 import { theme } from '../theme';
+import { drawBackdrop, drawCornerRunoff, drawSurroundings, groundColors } from './scenery';
 import {
   besideTrack,
   buildGeometry,
@@ -13,13 +13,6 @@ import {
   type Pose,
   type TrackGeometry,
 } from './trackGeometry';
-
-const groundColors = {
-  grass: { ground: 0x1f3a24, runoff: 0x2a4a2e, dark: 0x183020 },
-  desert: { ground: 0x6b5634, runoff: 0x7d6740, dark: 0x5a4829 },
-  snow: { ground: 0xc9d3dc, runoff: 0xdde4ea, dark: 0xaab6c1 },
-  city: { ground: 0x2b2f35, runoff: 0x363b42, dark: 0x22262b },
-};
 
 /**
  * Draws a whole track from its track file: ground, run-off, asphalt, kerbs,
@@ -46,15 +39,17 @@ export class TrackView extends Container {
     this.data = trackDataFromFile(file);
     this.geometry = buildGeometry(file);
     const colors = groundColors[file.scenery?.ground ?? 'grass'];
+    const backdrop = drawBackdrop(file, this.geometry, this.worldBounds);
 
-    this.addChild(this.drawGround(colors));
+    this.addChild(backdrop.layer);
     this.addChild(this.drawPitLane());
     this.addChild(this.drawRoad(colors));
+    this.addChild(drawCornerRunoff(file, this.geometry));
     this.addChild(this.drawKerbs());
     this.addChild(this.drawMarkings());
     this.addChild(this.drawCorners());
     this.addChild(this.drawStartFinish());
-    this.addChild(this.drawScenery());
+    this.addChild(drawSurroundings(file, this.geometry, this.worldBounds, backdrop.placer));
     this.addChild(this.wetLayer, this.drawSectorSigns());
     this.addChild(this.carLayer, this.effectLayer, this.overlayLayer);
   }
@@ -142,18 +137,6 @@ export class TrackView extends Container {
     for (let i = 1; i < s.length; i++) g.lineTo(s[i].x, s[i].y);
     g.closePath();
     g.stroke({ width, color, alpha, join: 'round', cap: 'round' });
-  }
-
-  private drawGround(colors: (typeof groundColors)['grass']): Graphics {
-    const b = this.worldBounds;
-    const g = new Graphics();
-    g.rect(b.x - 2000, b.y - 2000, b.width + 4000, b.height + 4000).fill(colors.ground);
-    // Mowing stripes, for a bit of texture.
-    const rng = createRng(11);
-    for (let x = b.x - 2000; x < b.x + b.width + 2000; x += 90) {
-      g.rect(x, b.y - 2000, 45, b.height + 4000).fill({ color: colors.dark, alpha: 0.18 + rng.next() * 0.05 });
-    }
-    return g;
   }
 
   private drawRoad(colors: (typeof groundColors)['grass']): Graphics {
@@ -326,53 +309,6 @@ export class TrackView extends Container {
       building.addChild(r);
     }
     layer.addChild(boxes, building);
-    return layer;
-  }
-
-  private drawScenery(): Container {
-    const layer = new Container();
-    const geo = this.geometry;
-    const scenery = this.file.scenery ?? {};
-    const pitSide = this.file.pit?.side === 'left' ? -1 : 1;
-
-    // Grandstands on the far side from the pits.
-    for (const space of scenery.grandstands ?? []) {
-      const d = pathDistanceOfSpace(geo, space + 0.5);
-      const p = besideTrack(geo, d, -pitSide, TRACK_WIDTH / 2 + 80);
-      const stand = new Graphics();
-      stand.rect(-28, -22, 56, 44).fill(0x59606b);
-      for (let row = 0; row < 4; row++) stand.rect(-26, -20 + row * 11, 52, 6).fill(row % 2 ? 0x7a8390 : 0x8f99a6);
-      // Little dots for fans.
-      const rng = createRng(space * 31);
-      for (let k = 0; k < 18; k++) {
-        stand.circle(-24 + rng.next() * 48, -18 + rng.next() * 38, 1.8).fill([0xff5a1f, 0x2f8cff, 0xf5c518, 0xffffff][k % 4]);
-      }
-      stand.position.set(p.x, p.y);
-      stand.rotation = p.angle;
-      layer.addChild(stand);
-    }
-
-    // Trees: random spots, but not on or near the track.
-    const rng = createRng(this.data.spaces * 97 + 3);
-    const b = this.worldBounds;
-    const trees = new Graphics();
-    let placed = 0;
-    for (let tries = 0; tries < (scenery.trees ?? 0) * 20 && placed < (scenery.trees ?? 0); tries++) {
-      const x = b.x + rng.next() * b.width;
-      const y = b.y + rng.next() * b.height;
-      let near = Infinity;
-      for (let i = 0; i < geo.samples.length; i += 6) {
-        near = Math.min(near, Math.hypot(geo.samples[i].x - x, geo.samples[i].y - y));
-        if (near < 150) break;
-      }
-      if (near < 150) continue;
-      const r = 12 + rng.next() * 12;
-      trees.circle(x + 4, y + 5, r).fill({ color: 0x000000, alpha: 0.25 });
-      trees.circle(x, y, r).fill(scenery.ground === 'snow' ? 0x2f5a3f : 0x2d6b36);
-      trees.circle(x - r * 0.3, y - r * 0.3, r * 0.55).fill({ color: 0x4f9a52, alpha: 0.6 });
-      placed++;
-    }
-    layer.addChild(trees);
     return layer;
   }
 }

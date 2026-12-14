@@ -154,8 +154,9 @@
       3,
       4
     ],
-    "trees": 90,
-    "ground": "grass"
+    "trees": 110,
+    "ground": "grass",
+    "treeStyle": "pine"
   },
   "pit": {
     "entryAfterSpace": 78,

@@ -92,7 +92,8 @@
       5
     ],
     "trees": 4,
-    "ground": "city"
+    "ground": "city",
+    "buildings": 40
   },
   "pit": {
     "entryAfterSpace": 62,

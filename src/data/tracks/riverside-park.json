@@ -80,6 +80,7 @@
       6
     ],
     "trees": 40,
-    "ground": "grass"
+    "ground": "grass",
+    "water": "lake"
   }
 }

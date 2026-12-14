@@ -80,6 +80,7 @@
       7
     ],
     "trees": 45,
-    "ground": "grass"
+    "ground": "grass",
+    "water": "sea-south"
   }
 }
