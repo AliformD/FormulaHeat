@@ -64,10 +64,12 @@ export interface Driver {
  * One round = every car takes one turn. A turn has these steps, in order:
  *   1. plan       (shift gears, pick cards face down: everyone does this first)
  *   2. reveal     (show cards, Stress flips, move)
- *      adrenaline (cars at the back: +1 space, +1 cooldown)
- *   3. react      (cooldown, boost)
+ *      adrenaline (only the last car: +1 space, NOT +1 speed, and +1 cooldown)
+ *   3. react      (cooldown, ERS charge from your gear, boost)
  *   4. slipstream (then ERS, with F1 rules)
- *   5. corners    (pay Heat for going too fast, or spin out)
+ *   5. corners    (LAST thing that moves you happens before this. Speed =
+ *                  cards + Stress + boost. Pay Heat for going too fast, or
+ *                  pay all your Heat and spin out)
  *   6. discard
  *   7. draw       (fill your hand back up)
  *
@@ -366,20 +368,20 @@ export class Race {
     }
 
     if (turn.hasAdrenaline) {
+      // Adrenaline (only the last car): +1 space. It does NOT add to your speed,
+      // so corners are checked at the speed of your cards (our F1 rule; the
+      // board game adds +1 speed too).
       const extra = this.rules.adrenaline.extraSpaces;
       // The extra space is skipped if it would carry you into a corner you can't pay for
       // (you'd be a fool to take it, so the game doesn't make you).
-      const spinsIfTaken = this.heatForCorners(car, turn.startDistance, car.distance + extra, turn.speed + extra) > car.engine.length;
-      if (!spinsIfTaken || turn.enteredPit) {
-        turn.speed += extra;
-        if (turn.capLeft !== null) turn.speed = Math.min(turn.speed, this.speedCap(car) ?? turn.speed);
-        car.lastSpeed = turn.speed;
-        this.moveCar(car, extra);
-      }
+      const spinsIfTaken = this.heatForCorners(car, turn.startDistance, car.distance + extra, turn.speed) > car.engine.length;
+      if (!spinsIfTaken || turn.enteredPit) this.moveCar(car, extra);
       this.events.push({ type: 'adrenaline', car: car.name, to: car.distance, lane: car.lane });
     }
 
     turn.cooldownLeft = cooldownForGear(this.rules, car.gear) + (turn.hasAdrenaline ? this.rules.adrenaline.extraCooldown : 0) + turn.mods.cooldown;
+    // ERS: low gears recharge the battery (like cooldown: gear 1 the most, gear 3 and 4 nothing).
+    if (this.f1.ers) this.chargeErs(car);
     turn.step = 'react';
   }
 
@@ -427,6 +429,8 @@ export class Race {
   canSlipstream(car: CarState): boolean {
     const turn = this.turns.get(car.id);
     if (!turn || turn.step !== 'slipstream' || turn.slipstreamed || turn.enteredPit) return false;
+    // Like the board game: slipstream can't carry you over the finish line.
+    if (car.distance + this.slipstreamSpaces(car) >= this.finishDistance) return false;
     return this.cars.some(
       (o) => o !== car && this.isRacing(o) && o.pitState === 'none' && (o.distance === car.distance || o.distance === car.distance + 1),
     );
@@ -483,12 +487,16 @@ export class Race {
     this.events.push({ type: 'ers', car: car.name, spent: option.cost, spaces: car.distance - from, from, to: car.distance, lane: car.lane, battery: car.ers });
   }
 
-  /** Charge the battery for a corner: braking under the printed speed charges most. */
-  private chargeErs(car: CarState, speed: number, printed: number): void {
+  /** How much the battery charges in this gear (gear 1 the most, high gears nothing). */
+  ersChargeForGear(gear: number): number {
+    return this.f1Config.ers.chargeByGear[String(gear)] ?? 0;
+  }
+
+  /** Charge the battery for the gear the car is in this turn. */
+  private chargeErs(car: CarState): void {
     const cfg = this.f1Config.ers;
-    const amount = speed < printed ? cfg.chargeUnder : speed === printed ? cfg.chargeAt : cfg.chargeOver;
     const before = car.ers;
-    car.ers = Math.min(cfg.capacity, car.ers + amount);
+    car.ers = Math.min(cfg.capacity, car.ers + this.ersChargeForGear(car.gear));
     if (car.ers > before) this.events.push({ type: 'ersCharge', car: car.name, amount: car.ers - before, battery: car.ers });
   }
 
@@ -508,7 +516,6 @@ export class Race {
       if (over <= car.engine.length) {
         this.payHeat(car, over);
         this.events.push({ type: 'corner', car: car.name, limit, speed: turn.speed, heatPaid: over, lineAt: crossing.lineAt, printed: crossing.corner.speed });
-        if (this.f1.ers) this.chargeErs(car, turn.speed, crossing.corner.speed);
         continue;
       }
       this.spinOut(car, crossing.lineAt, limit, turn.speed);
@@ -1061,6 +1068,9 @@ export class Race {
   /** Spin out: back to the space before the corner, gear 1, Stress cards into your hand. */
   private spinOut(car: CarState, lineAt: number, limit: number, speed: number, canCrash = true): void {
     const turn = this.turnOf(car);
+    // Like the board game: you can't pay it all, so you pay all the Heat you have left.
+    const heatPaid = car.engine.length;
+    this.payHeat(car, heatPaid);
     if (canCrash && this.f1.safetyCar && speed - limit >= this.f1Config.safetyCar.crashOverLimit) {
       // Way too fast: a crash. Out of the race, and the safety car may come out.
       car.distance = Math.max(car.distance - 1, lineAt);
@@ -1091,7 +1101,7 @@ export class Race {
     car.gear = 1;
     car.stats.spinOuts++;
     turn.spunOut = true;
-    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance, lane: car.lane, lineAt });
+    this.events.push({ type: 'spinout', car: car.name, limit, speed, stress, backTo: car.distance, lane: car.lane, lineAt, heatPaid });
   }
 
   /** Take the top card of the deck. If the deck is empty, shuffle the discard pile into a new deck first. */

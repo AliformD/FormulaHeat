@@ -8,9 +8,10 @@ import type { Corner, TrackData } from './track';
  *   - a corner of N spaces that turns by some angle, with a speed limit
  *
  * The rules only need the spaces and corners. The drawing code uses the
- * same pieces to draw the track, so the shape always matches the rules:
- * a slow corner (small speed) turns a lot in few spaces, so it looks tight.
- * A fast corner turns a little over many spaces, so it looks like a sweep.
+ * same pieces to draw the track. On built-in tracks a slow corner (small
+ * speed) is drawn tight and a fast one as a wide sweep. Corners made in the
+ * track editor are drawn from their spaces instead (see `drawLength`), so the
+ * speed limit and the size are separate choices.
  */
 export interface TrackFile {
   id: string;
@@ -51,6 +52,13 @@ export interface CornerSegment {
   speed: number;
   /** Which space of this corner the corner line comes after (0 = first). Default: the middle. */
   lineAfter?: number;
+  /**
+   * How long the corner is DRAWN, in spaces (only for looks). Corners made in
+   * the track editor set this to their spaces, so the speed limit never changes
+   * how big a corner looks. Left out (the built-in tracks): the size comes from
+   * the speed, slow = tight.
+   */
+  drawLength?: number;
   /** How high this piece is, -3 to 3 (0 = ground). Only for looks: bridges and dips. */
   height?: number;
 }
@@ -114,6 +122,7 @@ export function checkTrackFile(file: TrackFile): string[] {
     if (seg.type === 'corner') {
       turn += seg.turn;
       if (seg.speed < 1 || seg.speed > 12) problems.push(`Corner ${i + 1} needs a speed from 1 to 12.`);
+      if (seg.drawLength !== undefined && !(seg.drawLength > 0)) problems.push(`Corner ${i + 1}: drawn length must be more than 0.`);
       if (seg.lineAfter !== undefined && (seg.lineAfter < 0 || seg.lineAfter >= seg.spaces)) {
         problems.push(`Corner ${i + 1}: the corner line must be inside the corner.`);
       }

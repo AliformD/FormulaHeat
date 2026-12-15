@@ -358,11 +358,62 @@ describe('cooldown, boost, adrenaline, slipstream', () => {
     expect(race.cooldown(b)).toBe(4); // 3 for gear 1, +1 adrenaline
   });
 
-  it('gives adrenaline to the last two cars with 5 or more cars', () => {
+  it('gives adrenaline only to the last car, even with 5 or more cars', () => {
     const { race } = setup(5);
     race.startRound();
     const withAdrenaline = race.cars.filter((c) => race.turnOf(c).hasAdrenaline).map((c) => c.name);
-    expect(withAdrenaline).toEqual(['D', 'E']);
+    expect(withAdrenaline).toEqual(['E']);
+  });
+
+  it('adrenaline moves +1 space but does not add to speed for corners', () => {
+    const { race, b } = setup(2);
+    const p = [speed(1)];
+    give(b, [...p, speed(1), speed(1), speed(1), speed(1), speed(1), speed(1)]);
+    race.startRound();
+    race.plan(b, 1, p.map((c) => c.id));
+    race.reveal(b);
+    expect(b.distance).toBe(-5 + 2);
+    expect(race.turnOf(b).speed).toBe(1);
+  });
+
+  it('boost speed counts in the corner check (boost cannot dodge a corner)', () => {
+    const { race, a } = setup();
+    const corner = race.track.corners[0];
+    a.distance = corner.afterSpace - 1;
+    const p = [speed(1)];
+    // Boost finds a 4: speed 5, crossing the corner.
+    give(a, [...p, speed(1), speed(1), speed(1), speed(1), speed(1), speed(1)], [speed(4)]);
+    race.startRound();
+    race.turnOf(a).hasAdrenaline = false;
+    race.plan(a, 1, p.map((c) => c.id));
+    race.reveal(a);
+    race.boost(a);
+    race.endReact(a);
+    race.slipstream(a, false);
+    const heatBefore = a.engine.length;
+    race.checkCorners(a);
+    const over = Math.max(0, 5 - race.cornerLimit(a, corner));
+    expect(heatBefore - a.engine.length).toBe(Math.min(over, heatBefore));
+    expect(over).toBeGreaterThan(0);
+  });
+
+  it('a spin out costs all the Heat left in the engine', () => {
+    const { race, a } = setup();
+    const corner = race.track.corners[0];
+    a.distance = corner.afterSpace - 1;
+    a.engine = a.engine.slice(0, 1); // only 1 Heat left
+    const fast = [speed(4), speed(4), speed(4), speed(4)];
+    give(a, [...fast, speed(1), speed(1), speed(1)]);
+    a.gear = 3;
+    race.startRound();
+    race.turnOf(a).hasAdrenaline = false;
+    race.plan(a, 4, fast.map((c) => c.id));
+    race.reveal(a);
+    race.endReact(a);
+    race.slipstream(a, false);
+    race.checkCorners(a);
+    expect(race.turnOf(a).spunOut).toBe(true);
+    expect(a.engine).toHaveLength(0);
   });
 
   it('slipstream moves 2 more spaces but does not add to your speed for corners', () => {

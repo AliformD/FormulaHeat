@@ -27,10 +27,10 @@ Because it has no graphics, we can test every rule with quick automated tests
 Everyone does step 1 first (face down). Then each car does steps 2 to 7, leader first.
 
 1. **Plan:** shift gears (1 free, 2 costs 1 Heat), pick as many cards as your gear.
-2. **Reveal and move:** add up the cards. Stress cards flip from the deck until a speed card (1 to 4) shows. Move. If your space is full, stop behind. Then **adrenaline** for the car(s) at the back: +1 space, +1 cooldown.
-3. **React:** cooldown (gear 1 = 3, gear 2 = 1) moves Heat from your hand to the engine. **Boost**: pay 1 Heat, flip until a speed card, add it.
-4. **Slipstream:** a car beside you or right in front? Move 2 more spaces. This doesn't raise your speed.
-5. **Corners:** for every corner line crossed, pay 1 Heat per point over the limit. Can't pay = **spin out**: back to the space before the corner, gear 1, Stress cards (1 in gear 1-2, 2 in gear 3-4) into your hand.
+2. **Reveal and move:** add up the cards. Stress cards flip from the deck until a speed card (1 to 4) shows. Move. If your space is full, stop behind. Then **adrenaline** for the last car only: +1 space (not +1 speed: corners are checked at your card speed) and +1 cooldown.
+3. **React:** cooldown (gear 1 = 3, gear 2 = 1, gears 3-4 = 0) moves Heat from your hand to the engine. With F1 rules the ERS battery charges the same way, by gear (gear 1 +3, gear 2 +1). **Boost**: pay 1 Heat, flip until a speed card, add it to your speed.
+4. **Slipstream:** a car beside you or right in front? Move 2 more spaces. This doesn't raise your speed, and can't carry you over the finish line. (Then ERS, with F1 rules.)
+5. **Corners:** for every corner line crossed, pay 1 Heat per point over the limit. This is always the LAST thing, after every move. Can't pay = **spin out**: lose all the Heat left in your engine, back to the space before the corner, gear 1, Stress cards (1 in gear 1-2, 2 in gear 3-4) into your hand.
 6. **Discard:** played cards go to the discard pile. You may throw away cards too (not Heat or Stress).
 7. **Draw** back up to 7 cards. Empty deck = shuffle the discard pile into a new deck.
 

@@ -282,8 +282,15 @@ export class RaceScreen extends Screen implements HumanSeat {
         panel.addChild(sp);
       }],
       ['Restart race', () => this.game.show(new RaceScreen(this.setup))],
-      ['Quit to menu', () => this.quit()],
     ];
+    const toEditor = this.setup.backToEditor;
+    if (toEditor) {
+      items.push(['Back to the track editor', () => {
+        sound.stopRain();
+        toEditor(this.game);
+      }]);
+    }
+    items.push(['Quit to menu', () => this.quit()]);
     items.forEach(([label, onClick], i) => {
       const b = new Button({ label, width: 360, center: true, primary: i === 0, onClick });
       b.position.set((theme.designWidth - 360) / 2, 300 + i * 82);

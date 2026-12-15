@@ -99,7 +99,7 @@ describe('upgrade cards', () => {
     a.ers = 0;
     a.distance = 8;
     play(race, a, [up('harvest'), up('smoothLine')], 2); // speed 5 through a 3 corner
-    expect(a.ers).toBe(upgradeById('harvest')!.effects.ersCharge);
+    expect(a.ers).toBe(upgradeById('harvest')!.effects.ersCharge! + race.ersChargeForGear(2));
     race.cooldown(a);
     race.endReact(a);
     race.slipstream(a, false);

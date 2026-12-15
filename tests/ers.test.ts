@@ -51,7 +51,7 @@ describe('ERS battery', () => {
     expect(race.ersOption(a)).toEqual({ cost: 2, spaces: 3 });
     race.useErs(a);
     expect(a.distance).toBe(14);
-    expect(a.ers).toBe(defaultF1.ers.start - 2);
+    expect(a.ers).toBe(defaultF1.ers.start + 1 - 2); // +1 from gear 2, -2 spent
     expect(race.turnOf(a).speed).toBe(4);
     expect(race.canUseErs(a)).toBe(false); // once a turn
   });
@@ -60,8 +60,9 @@ describe('ERS battery', () => {
     const race = setup();
     const a = race.cars[0];
     a.distance = 12;
+    a.ers = 3;
     moveTo(race, a, 2, [1, 1]);
-    expect(race.ersOption(a)).toBeNull(); // only 4 in the battery
+    expect(race.ersOption(a)).toBeNull(); // only 3 + 1 = 4 in the battery
     a.ers = 6;
     expect(race.ersOption(a)).toEqual({ cost: 5, spaces: 4 });
     race.useErs(a);
@@ -69,14 +70,13 @@ describe('ERS battery', () => {
     expect(a.ers).toBe(1);
   });
 
-  it('charges in corners: +4 under the printed speed, +2 at it, 0 over', () => {
-    for (const [values, charge] of [[[2, 2], 4], [[2, 3], 2], [[3, 3], 0]] as const) {
+  it('charges by gear, not speed: gear 1 +3, gear 2 +1, gears 3 and 4 nothing', () => {
+    for (const [gear, values, charge] of [[1, [1], 3], [2, [2, 2], 1], [3, [1, 1, 1], 0], [4, [1, 1, 1, 1], 0]] as const) {
       const race = setup();
       const a = race.cars[0];
-      a.distance = 6;
+      a.distance = 12;
       a.ers = 0;
-      moveTo(race, a, 2, [...values]);
-      race.checkCorners(a);
+      moveTo(race, a, gear, [...values]);
       expect(a.ers).toBe(charge);
     }
   });
@@ -84,10 +84,9 @@ describe('ERS battery', () => {
   it('the battery never goes over 10', () => {
     const race = setup();
     const a = race.cars[0];
-    a.distance = 6;
+    a.distance = 12;
     a.ers = 9;
-    moveTo(race, a, 2, [2, 2]);
-    race.checkCorners(a);
+    moveTo(race, a, 1, [1]);
     expect(a.ers).toBe(defaultF1.ers.capacity);
   });
 

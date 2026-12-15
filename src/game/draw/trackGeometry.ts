@@ -54,9 +54,8 @@ interface Piece {
 export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH, close = true): TrackGeometry {
   const pieces: Piece[] = file.segments.map((s) => {
     if (s.type === 'straight') return { kind: s.type, spaces: s.spaces, baseLength: s.spaces * spaceLength, turn: 0 };
-    // A corner's size comes from its speed: slow = tight, fast = wide sweep.
     const turn = (s.turn * Math.PI) / 180;
-    return { kind: s.type, spaces: s.spaces, baseLength: cornerRadius(s.speed) * Math.abs(turn), turn };
+    return { kind: s.type, spaces: s.spaces, baseLength: cornerDrawLength(s, spaceLength), turn };
   });
 
   // 1. Walk the pieces once to find which way each straight points and
@@ -155,7 +154,17 @@ export function buildGeometry(file: TrackFile, spaceLength = SPACE_LENGTH, close
   };
 }
 
-/** How wide a corner is drawn, from its speed limit. Slow corners are tight. */
+/**
+ * How long a corner is drawn, in pixels. Editor corners: from `drawLength`
+ * (their spaces), so the speed limit doesn't change the look. Built-in
+ * tracks: from the speed (slow = tight, fast = wide sweep).
+ */
+export function cornerDrawLength(s: { turn: number; speed: number; drawLength?: number }, spaceLength = SPACE_LENGTH): number {
+  if (s.drawLength !== undefined) return s.drawLength * spaceLength;
+  return cornerRadius(s.speed) * (spaceLength / SPACE_LENGTH) * Math.abs((s.turn * Math.PI) / 180);
+}
+
+/** How wide a corner is drawn, from its speed limit (built-in tracks). Slow corners are tight. */
 export function cornerRadius(speed: number): number {
   return 34 + speed * 26;
 }

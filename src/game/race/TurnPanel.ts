@@ -74,7 +74,7 @@ export function turnStep(e: RaceEvent): string {
     case 'move':
       return `Speed ${e.speed}: moves ${e.to - e.from} space${e.to - e.from === 1 ? '' : 's'}${e.blocked ? ' (blocked, stops behind)' : ''}`;
     case 'adrenaline':
-      return 'Adrenaline (at the back): +1 space, +1 cooldown';
+      return 'Adrenaline (last place): +1 space (speed stays the same), +1 cooldown';
     case 'cooldown':
       return `Cooldown: ${e.amount} Heat from hand back to the engine`;
     case 'boost':
@@ -95,7 +95,7 @@ export function turnStep(e: RaceEvent): string {
       // Small wear is normal. Big wear means the car went well over the printed speed.
       return e.amount >= 4 ? `Tires: −${Math.round(e.amount)}% wear for going over the printed speed (${Math.max(0, Math.round(e.left))}% left)` : '';
     case 'spinout':
-      return `SPIN OUT: speed ${e.speed} at a ${e.limit} corner, not enough Heat`;
+      return `SPIN OUT: speed ${e.speed} at a ${e.limit} corner, not enough Heat${e.heatPaid ? ` (loses all ${e.heatPaid} Heat left)` : ''}`;
     case 'crash':
       return `CRASH at speed ${e.speed} (limit ${e.limit}): out`;
     case 'discard':
