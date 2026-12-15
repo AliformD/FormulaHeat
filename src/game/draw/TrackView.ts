@@ -122,6 +122,8 @@ export class TrackView extends Container {
     return new Promise((resolve) => {
       const start = performance.now();
       const step = () => {
+        // The race screen may be gone (race over) before the animation ends.
+        if (sign.destroyed || tag.destroyed) return;
         const t = (performance.now() - start) / 1400;
         sign.scale.set(1 + 0.35 * Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI)));
         tag.alpha = t < 0.75 ? 1 : Math.max(0, 1 - (t - 0.75) / 0.25);
@@ -376,7 +378,7 @@ export class TrackView extends Container {
     layer.addChild(flag);
 
     // Grid boxes behind the line.
-    const grid = new Graphics();
+    const grid = new Container();
     for (let i = 0; i < 12; i++) {
       const p = carPose(geo, -1 - Math.floor(i / 2), i % 2);
       const box = new Graphics();
@@ -426,8 +428,8 @@ export class TrackView extends Container {
     layer.addChild(inner);
 
     // Pit boxes and the garage building along the straight part.
-    const boxes = new Graphics();
-    const building = new Graphics();
+    const boxes = new Container();
+    const building = new Container();
     const midFrom = from + ramp * 1.5;
     const midTo = to - ramp * 1.5;
     for (let d = midFrom; d < midTo; d += 34) {
