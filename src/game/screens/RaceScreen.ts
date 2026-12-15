@@ -66,6 +66,8 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly colors = new Map<number, number>();
   private readonly seats: Map<number, Seat>;
   private pausePanel: Container | null = null;
+  /** Each car's speed on its last move (picks the engine sound: speeding up, steady or slowing). */
+  private readonly lastSpeed = new Map<number, number>();
   /** Tutorial only: the coach with tips. */
   private readonly coach: Coach | null;
   private humanTurns = 0;
@@ -650,7 +652,8 @@ export class RaceScreen extends Screen implements HumanSeat {
     switch (event.type) {
       case 'move':
         this.bubble(view, `${event.speed}`, 0xffffff);
-        sound.engine(event.speed, Math.max(0.3, (Math.abs(event.to - event.from) * 0.12) / animationSettings.speed));
+        sound.engine(event.speed, Math.max(0.3, (Math.abs(event.to - event.from) * 0.12) / animationSettings.speed), this.lastSpeed.get(car.id));
+        this.lastSpeed.set(car.id, event.speed);
         await this.drive(view, event.to, event.lane);
         break;
       case 'adrenaline':
