@@ -449,10 +449,12 @@ class SoundSystem {
       if (gear >= 7 && t < dur) points.push([dur, top + r(-200, 150)]);
     } else if (mode === 'steady') {
       // Cruising: near the top of 6th or 7th, the revs breathe a little.
-      let rpm = top - r(600, 1800);
+      // Slow cruising (behind the safety car) sits lower, in a high gear.
+      const ceiling = top - (1 - fast) * 4500;
+      let rpm = ceiling - r(600, 1800);
       points.push([0, rpm]);
       for (let t = r(0.15, 0.3); t < dur; t += r(0.18, 0.32)) {
-        rpm = Math.max(top - 2600, Math.min(top - 100, rpm + r(-500, 550)));
+        rpm = Math.max(ceiling - 2600, Math.min(ceiling - 100, rpm + r(-500, 550)));
         points.push([t, rpm]);
       }
       points.push([dur, rpm]);
