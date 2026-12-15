@@ -20,6 +20,15 @@ describe('music', () => {
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
   });
 
+  it('every song plays 1 to 2.5 minutes of music before it repeats', () => {
+    for (const song of all) {
+      const bars = song.form.slice(song.loopFrom).reduce((a, e) => a + song.blocks[e.block].chords.length, 0);
+      const seconds = (bars * 4 * 60) / song.bpm;
+      expect(seconds, song.name).toBeGreaterThanOrEqual(75);
+      expect(seconds, song.name).toBeLessThanOrEqual(150);
+    }
+  });
+
   for (const song of all) {
     it(`${song.name}: every bar is written correctly`, () => {
       for (const p of [song.kick, song.snare, song.hat, song.open, song.clap, song.bass, song.comp, song.arp]) {

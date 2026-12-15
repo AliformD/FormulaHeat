@@ -403,36 +403,101 @@ class SoundSystem {
   // ---------------------------------------------------------------------
 
   /**
-   * An engine sound for a car driving one move. The car pulls through the
-   * gears: the revs climb, the gear changes (a quick drop and a "crack"),
-   * and climb again. Faster moves rev higher and change gear more.
+   * An engine sound for a car driving one move. `before` is the car's
+   * speed on its last move, which picks the kind of sound:
+   * - faster than before: accelerating, pulling up through the gears
+   *   (revs climb, drop a little at each gear change, climb again, each
+   *   gear a bit longer than the last, like a real gearbox)
+   * - about the same: cruising near the top of a high gear
+   * - slower: lifting off and changing down, with throttle "blips" and
+   *   pops from the exhaust
+   * Every sound is a little different: rev points, timing and tone are
+   * nudged at random, so no two cars sound like exact copies.
    */
-  engine(speed: number, seconds: number): void {
+  engine(speed: number, seconds: number, before?: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const dur = Math.max(0.3, Math.min(seconds, 4));
+    const prev = before ?? Math.max(0, speed - 3);
+    const mode = speed >= prev + 2 ? 'accel' : speed <= prev - 2 ? 'decel' : 'steady';
+    const r = (a: number, b: number) => a + Math.random() * (b - a);
     const fast = Math.max(0, Math.min(1, speed / 14));
-    const peak = 15500 + fast * 3000;
-    const pull = 0.55 - fast * 0.2;
-    const points: RevPoint[] = [[0, 11500 + Math.random() * 800]];
-    let t = 0;
-    while (t + pull < dur * 0.85) {
-      t += pull;
-      points.push([t, peak]);
-      if (t + 0.06 < dur * 0.85) {
-        points.push([t + 0.04, peak - 2800]); // gear change
-        this.shiftCrack(t + 0.03);
+    const top = r(18600, 19600) - (1 - fast) * 1500; // the highest revs this time
+    const points: RevPoint[] = [];
+    const shifts: number[] = [];
+
+    if (mode === 'accel') {
+      // Which gear we start in depends on how fast we were going.
+      let gear = Math.max(1, Math.min(6, Math.round(prev / 3) + 1));
+      let t = 0;
+      let rpm = gear === 1 ? r(9000, 10500) : top - this.gearDrop(gear) * r(0.9, 1.1);
+      points.push([0, rpm]);
+      while (t < dur) {
+        // Low gears rev up fast, high gears take longer.
+        const pull = (0.22 + gear * 0.07) * r(0.88, 1.12);
+        const climb = Math.min(pull, dur - t);
+        rpm = rpm + ((top - rpm) * climb) / pull;
+        t += climb;
+        points.push([t, rpm]);
+        if (t >= dur - 0.05 || gear >= 7) break;
+        gear++;
+        shifts.push(t);
+        rpm = top - this.gearDrop(gear) * r(0.9, 1.1);
+        t += 0.035;
+        points.push([t, rpm]);
       }
-      t += 0.04;
+      if (gear >= 7 && t < dur) points.push([dur, top + r(-200, 150)]);
+    } else if (mode === 'steady') {
+      // Cruising: near the top of 6th or 7th, the revs breathe a little.
+      let rpm = top - r(600, 1800);
+      points.push([0, rpm]);
+      for (let t = r(0.15, 0.3); t < dur; t += r(0.18, 0.32)) {
+        rpm = Math.max(top - 2600, Math.min(top - 100, rpm + r(-500, 550)));
+        points.push([t, rpm]);
+      }
+      points.push([dur, rpm]);
+    } else {
+      // Slowing: lift off, then change down. Each down-change blips the revs up.
+      let rpm = top - r(0, 600);
+      points.push([0, rpm]);
+      let t = r(0.08, 0.14);
+      rpm -= r(2500, 3500);
+      points.push([t, rpm]);
+      const downs = Math.max(1, Math.min(5, Math.round((prev - speed) / 2)));
+      const gap = Math.max(0.16, (dur - t) / (downs + 0.5));
+      for (let i = 0; i < downs && t + gap < dur; i++) {
+        t += gap * r(0.8, 1.1);
+        points.push([t, rpm]);
+        rpm = Math.min(top - 300, rpm + r(2200, 3600)); // the blip
+        points.push([t + 0.05, rpm]);
+        this.overrunPops(t + 0.06, r(0.15, 0.3));
+        rpm -= r(2800, 3800);
+        points.push([Math.min(dur, t + gap * 0.7), Math.max(9000, rpm)]);
+      }
+      points.push([dur, Math.max(8500, rpm - r(500, 1200))]);
     }
-    points.push([dur * 0.85, Math.max(points[points.length - 1][1], 14000)]);
-    points.push([dur, 12000]); // lift off at the end
-    this.engineVoice(points, 0.06 + fast * 0.035, 0.1);
+    points.sort((a, b) => a[0] - b[0]);
+    for (const at of shifts) this.shiftCrack(at);
+    this.engineVoice(points, (0.065 + fast * 0.03) * r(0.9, 1.08), 0.1);
+  }
+
+  /** How far the revs drop when changing up into this gear (more in low gears). */
+  private gearDrop(gear: number): number {
+    return [7000, 7000, 5600, 4600, 3800, 3200, 2800, 2500][Math.max(0, Math.min(7, gear))];
   }
 
   /** The "crack" of a gear change. */
   private shiftCrack(at: number): void {
-    this.noise(0.05, 'bandpass', 1400, 0.08, at, 2, undefined, undefined, 0, 0.002);
+    this.noise(0.05, 'bandpass', 1200 + Math.random() * 500, 0.09, at, 2, undefined, undefined, 0, 0.002);
+  }
+
+  /** Pops and crackles from the exhaust when the driver lifts off. */
+  private overrunPops(at: number, length: number): void {
+    const n = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const t = at + Math.random() * length;
+      this.noise(0.03, 'lowpass', 700 + Math.random() * 900, 0.12 + Math.random() * 0.1, t, 1, 150, undefined, 0.15, 0.001);
+    }
   }
 
   /**
@@ -484,13 +549,16 @@ class SoundSystem {
       const mix = ctx.createGain();
       // [multiple of firing pitch, wave, loudness]
       const layers: [number, OscillatorType, number][] = [
-        [1, 'sawtooth', 0.4], // the scream
-        [2, 'sawtooth', 0.08], // top-end shriek
-        [0.5, 'sawtooth', 0.55], // rasp
-        [0.25, 'square', 0.3], // growl
-        [0.125, 'sine', 0.7], // bass you feel
+        [1, 'sawtooth', 0.55], // the scream
+        [2, 'sawtooth', 0.14], // top-end shriek
+        [0.5, 'sawtooth', 0.5], // rasp
+        [0.25, 'square', 0.28], // growl
+        [0.125, 'sine', 0.6], // bass you feel
       ];
-      for (const [mult, wave, level] of layers) {
+      // Each car's engine is a little different: the mix is nudged at random.
+      const nudge = () => 0.85 + Math.random() * 0.3;
+      for (const [mult, wave, base] of layers) {
+        const level = base * nudge();
         const osc = ctx.createOscillator();
         osc.type = wave;
         osc.frequency.value = 0;
@@ -528,12 +596,12 @@ class SoundSystem {
       low.gain.value = 8;
       const bite = ctx.createBiquadFilter();
       bite.type = 'peaking';
-      bite.frequency.value = 2600;
+      bite.frequency.value = 2300 + Math.random() * 900;
       bite.Q.value = 0.9;
       bite.gain.value = 4;
       const top = ctx.createBiquadFilter();
       top.type = 'lowpass';
-      top.frequency.value = 7000;
+      top.frequency.value = 8000;
       const trim = ctx.createGain();
       trim.gain.value = 0.55;
       mix.connect(drive).connect(low).connect(bite).connect(top).connect(trim).connect(out);
