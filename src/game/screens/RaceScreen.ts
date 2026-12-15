@@ -236,7 +236,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     void this.playmat.show(first, false);
     window.addEventListener('keydown', this.keyHandler);
     sound.onSongStart = (name) => this.showSongName(name);
-    sound.playMusic('race');
+    sound.playMusic(this.race.laps === 1 ? 'final' : 'race');
     void this.runRace();
   }
 
@@ -402,6 +402,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       await wait(450);
       lights[i].clear().circle(0, 0, 26).fill(0xff2a1a);
       sound.play('lightBeep');
+      sound.play('rev');
     }
     await wait(700);
     for (const l of lights) l.clear().circle(0, 0, 26).fill(0x2ec27e);
@@ -787,6 +788,8 @@ export class RaceScreen extends Screen implements HumanSeat {
         const final = event.lap === event.of;
         const human = this.controller.isHuman(car);
         const leader = this.race.raceOrder()[0] === car;
+        // The leader starts the last lap: switch to the faster final-lap song.
+        if (final && (leader || human)) sound.playMusic('final');
         this.bubble(view, final ? 'FINAL LAP' : `Lap ${event.lap}`, final ? 0xf5c518 : 0xffffff);
         if (human || (leader && this.controller.humanCount === 0)) {
           await this.lapFlash(final ? 'FINAL LAP' : `LAP ${event.lap} / ${event.of}`, human ? `${car.name} starts lap ${event.lap} of ${event.of}` : `${car.name} leads`, final);
@@ -974,8 +977,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     const state = focus ? w.atDistance(round, focus.distance) : 'dry';
     const strength = state === 'heavy' ? 1 : state === 'light' ? 0.45 : state === 'snow' ? 1 : 0;
     this.rain.set(strength, state === 'snow');
-    if (state === 'light' || state === 'heavy') sound.rain(strength);
-    else sound.stopRain();
+    sound.weather(state);
   }
 
   /** The safety car box at the top, and the safety car on the track. */
