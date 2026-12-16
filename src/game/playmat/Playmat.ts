@@ -372,7 +372,7 @@ export class Playmat extends Container {
       lines.push(`🔧 Pitting: you stop at the pit entry (${preview.pitAway} spaces away). Pit limit ${limit}: each speed point over costs 1 Heat.`);
     }
     if (cards.length > 0) {
-      lines.push(`Speed ${preview.speed}${preview.stress ? ` + ${preview.stress} Stress (unknown)` : ''}${this.race.turnOf(car).hasAdrenaline ? ' + 1 adrenaline' : ''}`);
+      lines.push(`Speed ${preview.speed}${preview.stress ? ` + ${preview.stress} Stress (unknown)` : ''}${this.race.turnOf(car).hasAdrenaline ? ' (+1 adrenaline space, not speed)' : ''}`);
       lines.push(`You'd reach about space ${((preview.to % this.race.track.spaces) + this.race.track.spaces) % this.race.track.spaces}.`);
       if (preview.heat > 0) lines.push(preview.spinOut ? `⚠ Too fast! Corners cost ${preview.heat} Heat, you have ${car.engine.length - (option?.heatCost ?? 0)}: SPIN OUT.` : `Corners cost ${preview.heat} Heat.`);
       if (this.race.f1.tires && preview.corners.length > 0) {
@@ -380,26 +380,26 @@ export class Playmat extends Container {
         const limits = preview.corners.map((c) => `${c.printed}→${c.limit}`).join(', ');
         lines.push(`Corner limit with ${compoundNames[car.tire.compound]}: ${limits}. Tires wear about ${Math.round(wear)}%.`);
       }
-      if (this.race.f1.ers && preview.corners.length > 0) {
-        const cfg = this.race.f1Config.ers;
-        const charge = preview.corners.reduce((s, c) => s + (preview.speed < c.printed ? cfg.chargeUnder : preview.speed === c.printed ? cfg.chargeAt : cfg.chargeOver), 0);
-        lines.push(charge > 0 ? `Braking charges the battery +${Math.min(charge, cfg.capacity - car.ers)}.` : 'Too fast to charge the battery.');
+      if (this.race.f1.ers) {
+        const charge = Math.min(this.race.ersChargeForGear(this.pickedGear), this.race.f1Config.ers.capacity - car.ers);
+        lines.push(charge > 0 ? `Gear ${this.pickedGear} charges the battery +${charge}.` : `Gear ${this.pickedGear} doesn't charge the battery (only gears 1 and 2 do).`);
       }
     }
     this.previewText.text = lines.join('\n');
     this.onPreview?.(car, cards.length > 0 ? preview : null);
   }
 
-  /** Guess the move from the picked cards (Stress counted as 0, adrenaline as +1). */
+  /** Guess the move from the picked cards (Stress counted as 0, adrenaline as +1 space). */
   private previewOf(car: CarState, cards: Card[], shiftHeat: number): MovePreview {
     const extra = this.race.turnOf(car).hasAdrenaline ? this.race.rules.adrenaline.extraSpaces : 0;
     const cap = this.race.speedCap(car);
-    let speed = cards.reduce((s, c) => s + (c.kind === 'stress' || c.kind === 'heat' ? 0 : c.value), 0) + extra;
+    let speed = cards.reduce((s, c) => s + (c.kind === 'stress' || c.kind === 'heat' ? 0 : c.value), 0);
     if (cap !== null) speed = Math.min(speed, cap);
     const stress = cards.filter((c) => c.kind === 'stress').length;
-    let to = car.distance + speed;
+    // Adrenaline moves you 1 more space, but doesn't add to your speed for corners.
+    let to = car.distance + (cap !== null ? Math.min(speed + extra, cap) : speed + extra);
     const pitAway = this.pitOn ? (this.race.spacesToPitEntry(car) ?? undefined) : undefined;
-    const reachesPit = pitAway !== undefined && speed + stress >= pitAway;
+    const reachesPit = pitAway !== undefined && to - car.distance + stress >= pitAway;
     if (reachesPit) to = car.distance + pitAway;
     const crossed = cornersCrossed(this.race.track, car.distance, to);
     let heat = this.race.heatForCorners(car, car.distance, to, speed);

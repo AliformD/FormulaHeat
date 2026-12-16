@@ -244,7 +244,9 @@ export function sketchToTrack(raw: Point[], options: SketchOptions = {}): TrackF
     longest = 1;
   }
   const headingAt = merged[longest].dir;
-  const segments = merged.map((p) => p.seg);
+  // Corners from a drawing are drawn at their real size (1 space = 1 grid square),
+  // so changing a speed limit later never changes the shape.
+  const segments = merged.map((p) => (p.seg.type === 'corner' ? { ...p.seg, drawLength: p.seg.spaces } : p.seg));
   const ordered = [...segments.slice(longest), ...segments.slice(0, longest)];
   const finish = ordered[0];
   const half = Math.max(4, Math.round(finish.spaces / 2));

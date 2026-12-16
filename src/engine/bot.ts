@@ -102,7 +102,8 @@ export class Bot implements Driver {
       for (const cards of cardChoices(car.hand, playable, option.gear)) {
         const cap = race.speedCap(car);
         const fx = upgradeTotals(cards);
-        let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + extra + fx.flips * stressGuess;
+        // Adrenaline (extra) moves us further but is not speed for corners.
+        let guess = cards.reduce((sum, c) => sum + (c.kind === 'stress' ? stressGuess : c.value), 0) + fx.flips * stressGuess;
         if (cap !== null) guess = Math.min(guess, cap);
         // Be careful: for corners, count Stress as a bit higher than average.
         const stressCount = cards.filter((c) => c.kind === 'stress').length + fx.flips;
@@ -110,23 +111,24 @@ export class Bot implements Driver {
         if (cap !== null) speed = Math.min(speed, cap);
         const cardHeat = Math.min(fx.payHeat, car.engine.length - option.heatCost);
         const engineLeft = car.engine.length - option.heatCost - cardHeat;
-        let cornerHeat = race.heatForCorners(car, car.distance, car.distance + speed, speed);
-        if (fx.limitBonus > 0) cornerHeat = Math.max(0, cornerHeat - fx.limitBonus * cornersCrossed(race.track, car.distance, car.distance + speed).length);
+        const reach = cap !== null ? Math.min(speed + extra, cap) : speed + extra;
+        let cornerHeat = race.heatForCorners(car, car.distance, car.distance + reach, speed);
+        if (fx.limitBonus > 0) cornerHeat = Math.max(0, cornerHeat - fx.limitBonus * cornersCrossed(race.track, car.distance, car.distance + reach).length);
 
-        let score = guess;
+        let score = guess + extra;
         score -= (option.heatCost + cardHeat) * heatWeight;
         score += fx.cooldown * (heatInHand > 0 ? 1.2 : 0.3);
         score -= cornerHeat * heatWeight;
         if (cornerHeat > engineLeft) {
           score -= spinPenalty;
           // Even a bot having a bad turn doesn't drive into a crash on purpose.
-          if (race.f1.safetyCar && this.worstOver(race, car, speed) >= race.f1Config.safetyCar.crashOverLimit) score -= 60;
+          if (race.f1.safetyCar && this.worstOver(race, car, speed, reach) >= race.f1Config.safetyCar.crashOverLimit) score -= 60;
         }
         // Low gears cool the engine down. Worth something if Heat is clogging the hand.
         score += Math.min(heatInHand, cooldownForGear(race.rules, option.gear)) * 1.2;
         if (this.profile.plansAhead && !mistake) score -= this.nextCornerRisk(race, car, option.gear, speed, engineLeft - cornerHeat);
         if (race.f1.tires) score -= this.tireCost(race, car, speed, mistake);
-        if (race.f1.ers) score += this.ersChargeValue(race, car, speed);
+        if (race.f1.ers) score += this.ersChargeValue(race, car, option.gear);
         for (const check of Bot.planChecks) score += check.score(race, car, { gear: option.gear, speed }, this);
         // Small tie-breaker: keep the best cards for later.
         score -= cards.reduce((s, c) => s + (c.kind === 'stress' ? 0 : 0.01 * c.value), 0);
@@ -369,15 +371,10 @@ export class Bot implements Driver {
     return true;
   }
 
-  /** How much charging the battery in this plan's corners is worth (in spaces). */
-  private ersChargeValue(race: Race, car: CarState, speed: number): number {
-    const cfg = race.f1Config.ers;
-    let charge = 0;
-    for (const x of cornersCrossed(race.track, car.distance, car.distance + speed)) {
-      charge += speed < x.corner.speed ? cfg.chargeUnder : speed === x.corner.speed ? cfg.chargeAt : cfg.chargeOver;
-    }
-    const room = cfg.capacity - car.ers;
-    return Math.min(charge, room) * 0.4;
+  /** How much charging the battery in this gear is worth (in spaces). */
+  private ersChargeValue(race: Race, car: CarState, gear: number): number {
+    const room = race.f1Config.ers.capacity - car.ers;
+    return Math.min(race.ersChargeForGear(gear), room) * 0.4;
   }
 
   /**
@@ -401,7 +398,7 @@ export class Bot implements Driver {
     const cfg = race.f1Config.ers;
     if (option.cost === cfg.spendAfterCorner.cost) return true;
     const nearFinish = race.finishDistance - car.distance <= 20;
-    return nearFinish || car.ers >= cfg.capacity - cfg.chargeAt || (this.profile.aggression > 0.6 && car.ers >= cfg.capacity - cfg.chargeUnder);
+    return nearFinish || car.ers >= cfg.capacity - 1 || (this.profile.aggression > 0.6 && car.ers >= cfg.capacity - 3);
   }
 
   /** Would moving `extra` more spaces take us past our planned pit stop? */

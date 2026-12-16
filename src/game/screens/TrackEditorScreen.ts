@@ -10,8 +10,12 @@ import {
   editorProblems,
   emptyTrack,
   loadCustomTracks,
+  loadEditorDraft,
   newTrack,
   saveCustomTrack,
+  saveEditorDraft,
+  setCornerSpeed,
+  setPieceSpaces,
   switchPieceType,
   trackFromJson,
   trackSpaces,
@@ -22,7 +26,7 @@ import type { Scenery, Segment, TrackFile } from '../../engine/trackFile';
 import { closeLoop, closureProblems, isClosed, layoutWarnings, openGap } from '../editor/layout';
 import { TrackPreview } from '../editor/TrackPreview';
 import { DrawPad } from '../editor/DrawPad';
-import { buildGeometry, sampleAt, SPACE_LENGTH } from '../draw/trackGeometry';
+import { buildGeometry, cornerDrawLength, sampleAt, SPACE_LENGTH } from '../draw/trackGeometry';
 import { builtInTracks, defaultSetup, newSeed, refreshTracks } from '../race/raceSetup';
 import { theme } from '../theme';
 import { Button } from '../ui/Button';
@@ -75,9 +79,15 @@ export class TrackEditorScreen extends Screen {
   private readonly toast: Text;
   private toastMs = 0;
 
-  constructor(start?: TrackFile) {
+  /**
+   * Open the editor. With no track given, it opens the track you were working
+   * on last time (saved or not), or a blank one.
+   */
+  constructor(start?: TrackFile, startDirty = false) {
     super();
-    this.track = start ? copyTrack(start) : emptyTrack();
+    const draft = start ? null : loadEditorDraft();
+    this.track = start ? copyTrack(start) : draft ? copyTrack(draft.track) : emptyTrack();
+    this.dirty = start ? startDirty : (draft?.dirty ?? false);
     const c = theme.colors;
     this.addChild(new Graphics().rect(0, 0, theme.designWidth, theme.designHeight).fill(c.background));
     const title = new Text({ text: 'Track editor', style: { fontFamily: theme.font, fontSize: 40, fontWeight: '900', fill: c.text } });
@@ -116,6 +126,7 @@ export class TrackEditorScreen extends Screen {
     });
 
     this.refresh();
+    if (draft) this.say('Picked up where you left off.');
   }
 
   override update(deltaMs: number): void {
@@ -149,6 +160,11 @@ export class TrackEditorScreen extends Screen {
     this.refresh();
   }
 
+  /** How long a corner is drawn right now, in spaces. */
+  private drawnLength(seg: Segment): number {
+    return seg.type === 'corner' ? cornerDrawLength(seg) / SPACE_LENGTH : seg.spaces;
+  }
+
   /** Change the picked piece. */
   private editPiece(fn: (seg: Segment) => Segment): void {
     const next = copyTrack(this.track);
@@ -175,6 +191,8 @@ export class TrackEditorScreen extends Screen {
   }
 
   private refresh(): void {
+    // Keep the open track, so a test drive or a quit never loses it.
+    saveEditorDraft({ track: this.track, dirty: this.dirty });
     this.buildSettings();
     this.buildPieceEditor();
     this.buildList();
@@ -288,11 +306,7 @@ export class TrackEditorScreen extends Screen {
     // Spaces and height share a row.
     const half = (w - 10) / 2;
     const sizeRow = new Container();
-    const spacesStep = new Stepper('Spaces', spaceValues, seg.spaces, (n) => String(n), (n) => this.editPiece((s) => {
-      const out = { ...s, spaces: n };
-      if (out.type === 'corner' && out.lineAfter !== undefined && out.lineAfter >= n) delete out.lineAfter;
-      return out;
-    }), half);
+    const spacesStep = new Stepper('Spaces', spaceValues, seg.spaces, (n) => String(n), (n) => this.editPiece((s) => setPieceSpaces(s, n, this.drawnLength(s))), half);
     const heights = [-3, -2, -1, 0, 1, 2, 3];
     const heightStep = new Stepper('Height', heights, seg.height ?? 0, (h) => (h > 0 ? `+${h}` : String(h)), (h) => {
       this.editPiece((s) => {
@@ -307,7 +321,8 @@ export class TrackEditorScreen extends Screen {
     rows.push(sizeRow);
     if (seg.type === 'corner') {
       rows.push(new Stepper('Turn', turnAngles, seg.turn, (a) => `${Math.abs(a)}° ${a > 0 ? 'right' : 'left'}`, (a) => this.editPiece((s) => ({ ...s, turn: a }) as Segment), w));
-      rows.push(new Stepper('Speed limit', cornerSpeeds, seg.speed, (n) => String(n), (n) => this.editPiece((s) => ({ ...s, speed: n }) as Segment), w));
+      // The speed limit is only a rule: it never changes the corner's size or spaces.
+      rows.push(new Stepper('Speed limit', cornerSpeeds, seg.speed, (n) => String(n), (n) => this.editPiece((s) => (s.type === 'corner' ? setCornerSpeed(s, n, this.drawnLength(s)) : s)), w));
     }
     rows.forEach((r, i) => {
       r.position.set(0, 36 + i * 60);
@@ -530,12 +545,8 @@ export class TrackEditorScreen extends Screen {
       weather: 'dry' as const,
       upgrades: 'off' as const,
       seed: newSeed(),
-      onFinish: (game: Game) => {
-        const back = new TrackEditorScreen(track);
-        back.dirty = wasDirty;
-        back.refresh();
-        game.show(back);
-      },
+      onFinish: (game: Game) => game.show(new TrackEditorScreen(track, wasDirty)),
+      backToEditor: (game: Game) => game.show(new TrackEditorScreen(track, wasDirty)),
     };
     this.game.show(new RaceScreen(setup));
   }

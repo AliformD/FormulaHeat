@@ -20,7 +20,7 @@ export type RaceEvent =
   | { type: 'boost'; car: string; flipped: string[]; got: number; speed: number; to: number; lane: number }
   | { type: 'slipstream'; car: string; from: number; to: number; lane: number }
   | { type: 'corner'; car: string; limit: number; speed: number; heatPaid: number; lineAt?: number; printed?: number }
-  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number; lane: number; lineAt?: number }
+  | { type: 'spinout'; car: string; limit: number; speed: number; stress: number; backTo: number; lane: number; lineAt?: number; heatPaid?: number }
   | { type: 'discard'; car: string; cards: string[] }
   | { type: 'reshuffle'; car: string; cards: number }
   | { type: 'lap'; car: string; lap: number; of: number }
@@ -72,7 +72,7 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
     case 'move':
       return `${e.car} moves at speed ${e.speed}, from space ${sp(e.from)} to ${sp(e.to)}.` + (e.blocked ? ' (Blocked, stops behind.)' : '');
     case 'adrenaline':
-      return `${e.car} is at the back: adrenaline, +1 space (to ${sp(e.to)}) and +1 cooldown.`;
+      return `${e.car} is last: adrenaline, +1 space (to ${sp(e.to)}, speed stays the same) and +1 cooldown.`;
     case 'cooldown':
       return `${e.car} cools down ${e.amount} Heat (back to the engine).`;
     case 'boost':
@@ -86,7 +86,7 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
       return e.heatPaid > 0 ? `${e.car} takes ${name} at speed ${e.speed}: pays ${e.heatPaid} Heat.` : `${e.car} takes ${name} at speed ${e.speed}: no Heat.`;
     }
     case 'spinout':
-      return `SPIN OUT! ${e.car} takes a ${e.limit} corner at ${e.speed} and can't pay the Heat. Back to space ${sp(e.backTo)}, gear 1, +${e.stress} Stress.`;
+      return `SPIN OUT! ${e.car} takes a ${e.limit} corner at ${e.speed} and can't pay the Heat${e.heatPaid ? ` (loses all ${e.heatPaid} Heat left)` : ''}. Back to space ${sp(e.backTo)}, gear 1, +${e.stress} Stress.`;
     case 'discard':
       return `${e.car} discards ${e.cards.join(', ')}.`;
     case 'reshuffle':

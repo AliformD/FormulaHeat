@@ -58,6 +58,8 @@ export interface RaceSetup {
   tutorial?: boolean;
   /** Grand Prix and season mode use this to go on after the race. */
   onFinish?: (game: Game, rows: ResultRow[]) => void;
+  /** Test drive from the track editor: the pause menu gets a "Back to the track editor" button that calls this. */
+  backToEditor?: (game: Game) => void;
 }
 
 /** The tracks that come with the game. */

@@ -8,6 +8,8 @@ import { checkTrackFile, type CornerSegment, type Segment, type TrackFile } from
  */
 
 const STORAGE_KEY = 'formulaheat.tracks';
+/** The track open in the editor right now (saved or not), so it comes back after a test drive or a quit. */
+const DRAFT_KEY = 'formulaheat.editorDraft';
 
 /** The smallest and biggest tracks the editor allows (in spaces). */
 export const editorLimits = { minSpaces: 30, maxSpaces: 140, maxPieces: 30, maxPieceSpaces: 20 };
@@ -108,12 +110,36 @@ export function turnTarget(file: TrackFile): number {
 
 /** A new piece to add: a straight, or a 90 degree corner (right unless `left`). */
 export function defaultPiece(type: Segment['type'], left = false): Segment {
-  return type === 'straight' ? { type: 'straight', spaces: 4 } : { type: 'corner', spaces: 3, turn: left ? -90 : 90, speed: 4 };
+  return type === 'straight' ? { type: 'straight', spaces: 4 } : ({ type: 'corner', spaces: 3, turn: left ? -90 : 90, speed: 4, drawLength: 3 } as CornerSegment);
 }
 
 /** Turn a piece into the other type (keeps its length). */
 export function switchPieceType(seg: Segment): Segment {
-  return seg.type === 'straight' ? { ...defaultPiece('corner'), spaces: Math.max(1, Math.min(seg.spaces, 6)) } : { type: 'straight', spaces: seg.spaces };
+  if (seg.type === 'corner') return { type: 'straight', spaces: seg.spaces };
+  const spaces = Math.max(1, Math.min(seg.spaces, 6));
+  return { ...(defaultPiece('corner') as CornerSegment), spaces, drawLength: spaces };
+}
+
+/**
+ * Change a corner's speed limit. The corner keeps its size on screen: the
+ * speed limit never changes how big a corner looks or how many spaces it has.
+ * (Older corners that were sized by their speed get their size fixed first.)
+ */
+export function setCornerSpeed(seg: CornerSegment, speed: number, drawnLengthNow: number): CornerSegment {
+  return { ...seg, speed, drawLength: seg.drawLength ?? drawnLengthNow };
+}
+
+/**
+ * Change how many spaces a piece has. A corner grows or shrinks on screen to
+ * match (its speed limit stays the same).
+ */
+export function setPieceSpaces(seg: Segment, spaces: number, drawnLengthNow?: number): Segment {
+  if (seg.type === 'straight') return { ...seg, spaces };
+  const out: CornerSegment = { ...seg, spaces };
+  const drawn = seg.drawLength ?? drawnLengthNow ?? seg.spaces;
+  out.drawLength = Math.round(((drawn * spaces) / seg.spaces) * 100) / 100;
+  if (out.lineAfter !== undefined && out.lineAfter >= spaces) delete out.lineAfter;
+  return out;
 }
 
 /**
@@ -210,6 +236,41 @@ export function deleteCustomTrack(id: string, store: TextStore | null = browserS
     loadCustomTracks(store).filter((t) => t.id !== id),
     store,
   );
+}
+
+/** What the editor had open: the track, and whether it had changes that weren't saved. */
+export interface EditorDraft {
+  track: TrackFile;
+  dirty: boolean;
+}
+
+/**
+ * Keep the track that is open in the editor, even if it was never saved as a
+ * track. Only one draft is kept (the one you're working on); your saved
+ * tracks are separate and there is no limit on how many you save.
+ */
+export function saveEditorDraft(draft: EditorDraft, store: TextStore | null = browserStore()): boolean {
+  if (!store) return false;
+  try {
+    store.setItem(DRAFT_KEY, JSON.stringify({ track: draft.track, dirty: draft.dirty }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The track that was open in the editor last time, or null. */
+export function loadEditorDraft(store: TextStore | null = browserStore()): EditorDraft | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as EditorDraft;
+    if (!d || !d.track || !Array.isArray(d.track.segments) || typeof d.track.id !== 'string') return null;
+    return { track: d.track, dirty: !!d.dirty };
+  } catch {
+    return null;
+  }
 }
 
 /** Track file as text, to copy out (share it, or put it in src/data/tracks/). */

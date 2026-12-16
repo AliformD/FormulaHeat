@@ -20,10 +20,11 @@
   "boostsPerTurn": 1,
   "slipstreamSpaces": 2,
   "adrenaline": {
+    "_about": "Only the last car gets adrenaline (our rule; the board game gives it to the last 2 with 5+ cars). extraSpaces moves you but does NOT add to your speed for corners.",
     "extraSpaces": 1,
     "extraCooldown": 1,
     "lastCarsUnder5Cars": 1,
-    "lastCars5OrMore": 2
+    "lastCars5OrMore": 1
   },
   "spinOutStress": { "lowGears": 1, "highGears": 2, "highGearFrom": 3 }
 }

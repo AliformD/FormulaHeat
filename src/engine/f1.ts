@@ -45,9 +45,8 @@ export interface F1Config {
   ers: {
     capacity: number;
     start: number;
-    chargeUnder: number;
-    chargeAt: number;
-    chargeOver: number;
+    /** Battery charged each turn, by gear (key = gear). Low gears charge most. */
+    chargeByGear: Record<string, number>;
     spendAfterCorner: { cost: number; spaces: number };
     spendOther: { cost: number; spaces: number };
     spendsPerTurn: number;

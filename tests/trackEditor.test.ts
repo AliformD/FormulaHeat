@@ -155,3 +155,62 @@ describe('track editor', () => {
     }
   });
 });
+
+describe('corner speed and size are separate', () => {
+  it('changing a corner speed limit never changes its spaces or its drawn shape', async () => {
+    const { setCornerSpeed } = await import('../src/engine/trackEditor');
+    const { buildGeometry, cornerDrawLength, SPACE_LENGTH } = await import('../src/game/draw/trackGeometry');
+    for (const start of [newTrack('t'), copyTrack(riverside as TrackFile)]) {
+      const i = start.segments.findIndex((s) => s.type === 'corner');
+      const seg = start.segments[i] as Extract<TrackFile['segments'][number], { type: 'corner' }>;
+      const before = buildGeometry(start, SPACE_LENGTH, false);
+      for (const speed of [1, 10]) {
+        const next = copyTrack(start);
+        next.segments[i] = setCornerSpeed(seg, speed, cornerDrawLength(seg) / SPACE_LENGTH);
+        const after = buildGeometry(next, SPACE_LENGTH, false);
+        expect(next.segments[i].spaces).toBe(seg.spaces);
+        expect(after.gap).toBeCloseTo(before.gap, 6);
+        expect(after.length).toBeCloseTo(before.length, 6);
+      }
+    }
+  });
+
+  it('a big wide corner can have speed 1, and a tight one speed 10', () => {
+    const t = newTrack('t');
+    t.segments[1] = { type: 'corner', spaces: 8, turn: 90, speed: 1, drawLength: 8 };
+    t.segments[3] = { type: 'corner', spaces: 1, turn: 90, speed: 10, drawLength: 1 };
+    expect(editorProblems(t).filter((p) => /speed/.test(p))).toEqual([]);
+  });
+
+  it('changing a corner\'s spaces resizes it but keeps its speed limit', async () => {
+    const { setPieceSpaces } = await import('../src/engine/trackEditor');
+    const seg = defaultPiece('corner');
+    const bigger = setPieceSpaces(seg, 6);
+    expect(bigger).toMatchObject({ type: 'corner', spaces: 6, drawLength: 6, speed: 4 });
+  });
+});
+
+describe('editor draft and many saved tracks', () => {
+  it('keeps the open track (even unsaved) so it comes back after a test drive', async () => {
+    const { saveEditorDraft, loadEditorDraft } = await import('../src/engine/trackEditor');
+    const store = fakeStore();
+    expect(loadEditorDraft(store)).toBeNull();
+    const t = newTrack('custom-draft');
+    t.name = 'Half done';
+    saveEditorDraft({ track: t, dirty: true }, store);
+    const back = loadEditorDraft(store)!;
+    expect(back.track.name).toBe('Half done');
+    expect(back.dirty).toBe(true);
+    expect(loadCustomTracks(store)).toEqual([]); // a draft is not a saved track
+  });
+
+  it('saves as many tracks as you like', () => {
+    const store = fakeStore();
+    for (let i = 0; i < 50; i++) {
+      const t = newTrack(`custom-${i}`);
+      t.name = `Track ${i}`;
+      expect(saveCustomTrack(t, store)).toBe(true);
+    }
+    expect(loadCustomTracks(store)).toHaveLength(50);
+  });
+});

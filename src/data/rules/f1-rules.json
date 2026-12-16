@@ -28,12 +28,10 @@
     "crew": { "_about": "Pit crew luck. Most stops are normal. great = rejoin 1 space further on, slow = 2 back, bad (stuck wheel nut) = 4 back.", "great": 0.15, "slow": 0.12, "bad": 0.03, "greatSpaces": 1, "slowSpaces": 2, "badSpaces": 4 }
   },
   "ers": {
-    "_about": "ERS battery. Charge it by taking corners under (or at) their printed speed. Spend it once a turn for extra spaces (like slipstream: your speed for corners stays the same). Spending right after a corner is cheap.",
+    "_about": "ERS battery. It charges every turn from the gear you are in (like cooldown in the board game): chargeByGear, key = gear. Spend it once a turn for extra spaces (like slipstream: your speed for corners stays the same). Spending right after a corner is cheap.",
     "capacity": 10,
     "start": 4,
-    "chargeUnder": 4,
-    "chargeAt": 2,
-    "chargeOver": 0,
+    "chargeByGear": { "1": 3, "2": 1, "3": 0, "4": 0 },
     "spendAfterCorner": { "cost": 2, "spaces": 3 },
     "spendOther": { "cost": 5, "spaces": 4 },
     "spendsPerTurn": 1
