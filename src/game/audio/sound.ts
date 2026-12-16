@@ -819,6 +819,7 @@ class SoundSystem {
 
   playMusic(kind: 'menu' | 'race' | 'final'): void {
     if (this.musicKind === kind) return;
+    this.previewing = false;
     this.musicKind = kind;
     const ctx = this.ctx;
     if (!ctx || !this.music || !this.noiseBuffer) return;
@@ -841,11 +842,33 @@ class SoundSystem {
     }
   }
 
-  /** Start the race music again (after the race music setting changed). */
+  /** True while the menu plays a race song so you can hear the one you picked in settings. */
+  private previewing = false;
+
+  /**
+   * The race music setting changed: play the new choice straight away.
+   * In a race (also on the final lap, and in a 1-lap test drive, which use
+   * the final-lap song) the picked song takes over. In the menus it plays
+   * as a preview until the settings close.
+   */
   refreshRaceMusic(): void {
-    if (this.musicKind !== 'race') return;
-    this.musicKind = null;
-    this.playMusic('race');
+    if (this.musicKind === 'race' || this.musicKind === 'final') {
+      this.musicKind = null;
+      this.playMusic('race');
+      return;
+    }
+    if (this.musicKind === 'menu' && this.player) {
+      const chosen = songs.find((s) => s.id === settings.raceMusic);
+      this.player.play(chosen ? [chosen] : shuffled(songs));
+      this.previewing = true;
+    }
+  }
+
+  /** Settings closed: back to the menu song if a race song was being previewed. */
+  endMusicPreview(): void {
+    if (!this.previewing) return;
+    this.previewing = false;
+    if (this.musicKind === 'menu') this.player?.play([menuSong]);
   }
 
   /** Skip to the next race song. */
