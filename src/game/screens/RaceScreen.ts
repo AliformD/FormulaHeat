@@ -868,6 +868,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     }
     this.cameraButton.label = `Camera: ${{ tv: 'TV', me: 'Me', whole: 'Whole' }[settings.camera]}`;
     if (step) {
+      if (settings.camera !== 'tv') void this.camera.setShot(0, 1, 600);
       if (settings.camera === 'whole') void this.camera.showAll();
       else void this.frameCarAndCorner(this.myCar());
     }
@@ -894,6 +895,18 @@ export class RaceScreen extends Screen implements HumanSeat {
     return passes || close || front || seen;
   }
 
+  /**
+   * Pick a TV shot: [turn, tilt]. About a third are straight down; the rest
+   * turn up to 25 degrees and tilt the view like a camera on a crane.
+   */
+  private tvShot(): [number, number] {
+    const r = Math.random();
+    if (r < 0.3) return [0, 1];
+    const angle = (Math.random() - 0.5) * 0.85;
+    const tilt = 0.68 + Math.random() * 0.22;
+    return [angle, tilt];
+  }
+
   /** Show a car and the next corner it is heading for. */
   private async frameCarAndCorner(car: CarState, ms = 450): Promise<void> {
     const view = this.cars.get(car.id);
@@ -915,11 +928,15 @@ export class RaceScreen extends Screen implements HumanSeat {
     if (this.camera.manual) return;
     switch (settings.camera) {
       case 'whole':
+        void this.camera.setShot(0, 1);
         return;
       case 'me':
+        void this.camera.setShot(0, 1);
         await this.frameCarAndCorner(this.myCar());
         return;
       case 'tv':
+        // A new TV shot for each car: often a turned, tilted "crane" view.
+        void this.camera.setShot(...this.tvShot());
         // Your turn: your car and your next corner. A bot: go there only if it is worth watching.
         if (this.controller.isHuman(car)) await this.frameCarAndCorner(car);
         else if (this.shouldFollow(view, car.distance, car.distance) && !this.camera.isInView(view.x, view.y, 120)) {

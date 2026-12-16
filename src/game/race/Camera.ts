@@ -8,6 +8,11 @@ import { ease, lerp, tween } from '../anim/tween';
  */
 export class Camera extends Container {
   readonly world = new Container();
+  /** Squashes the picture up and down for the tilted "bird's-eye" TV shots. */
+  private readonly lens = new Container();
+  /** Turn of the picture (radians) and tilt (1 = straight down, smaller = more side-on). */
+  private shotAngle = 0;
+  private tilt = 1;
   private readonly frame: Graphics;
   private zoom = 1;
   private center = { x: 0, y: 0 };
@@ -24,8 +29,9 @@ export class Camera extends Container {
     super();
     this.frame = new Graphics().rect(0, 0, viewW, viewH).fill({ color: 0x000000, alpha: 0.001 });
     const mask = new Graphics().rect(0, 0, viewW, viewH).fill(0xffffff);
-    this.addChild(this.frame, this.world, mask);
-    this.world.mask = mask;
+    this.lens.addChild(this.world);
+    this.addChild(this.frame, this.lens, mask);
+    this.lens.mask = mask;
     this.showAll(false);
 
     this.eventMode = 'static';
@@ -40,7 +46,8 @@ export class Camera extends Container {
       const dy = p.y - this.dragging.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) this.manual = true;
       if (!this.manual) return;
-      this.center = { x: this.dragging.cx - dx / this.zoom, y: this.dragging.cy - dy / this.zoom };
+      const w = this.screenToWorldDelta(dx, dy);
+      this.center = { x: this.dragging.cx - w.x, y: this.dragging.cy - w.y };
       this.apply();
     });
     const stop = () => (this.dragging = null);
@@ -105,18 +112,55 @@ export class Camera extends Container {
     this.manual = false;
   }
 
+  /** Where a world point shows on screen. */
+  toScreen(x: number, y: number): { x: number; y: number } {
+    const r = this.rotate(x - this.center.x, y - this.center.y, this.shotAngle);
+    return { x: this.viewW / 2 + r.x * this.zoom, y: this.viewH / 2 + r.y * this.zoom * this.tilt };
+  }
+
   /** Is this world point on screen (with a margin in screen pixels)? */
   isInView(x: number, y: number, margin = 80): boolean {
-    const sx = this.viewW / 2 + (x - this.center.x) * this.zoom;
-    const sy = this.viewH / 2 + (y - this.center.y) * this.zoom;
-    return sx > margin && sx < this.viewW - margin && sy > margin && sy < this.viewH - margin;
+    const p = this.toScreen(x, y);
+    return p.x > margin && p.x < this.viewW - margin && p.y > margin && p.y < this.viewH - margin;
+  }
+
+  /**
+   * A TV shot: turn the picture a little and tilt it, like a camera up on
+   * a crane instead of straight above. (0, 1) is the normal top-down view.
+   */
+  async setShot(angle: number, tilt: number, ms = 1400): Promise<void> {
+    const fromA = this.shotAngle;
+    const fromT = this.tilt;
+    if (Math.abs(fromA - angle) < 0.001 && Math.abs(fromT - tilt) < 0.001) return;
+    await tween(
+      ms,
+      (t) => {
+        this.shotAngle = lerp(fromA, angle, t);
+        this.tilt = lerp(fromT, tilt, t);
+        this.apply();
+      },
+      ease.inOut,
+    );
+  }
+
+  private rotate(x: number, y: number, a: number): { x: number; y: number } {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    return { x: x * c - y * s, y: x * s + y * c };
+  }
+
+  /** A drag of (dx, dy) screen pixels, as a move in the world. */
+  private screenToWorldDelta(dx: number, dy: number): { x: number; y: number } {
+    return this.rotate(dx / this.zoom, dy / (this.zoom * this.tilt), -this.shotAngle);
   }
 
   /** Move and zoom so all these points fit on screen (zoom kept between the whole-track zoom and maxZoom). */
   async frameAll(points: { x: number; y: number }[], maxZoom = 1.2, ms = 450, pad = 220, insetLeft = 0): Promise<void> {
     if (points.length === 0) return;
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
+    // Work in the turned picture's directions, so a turned shot still fits.
+    const turned = points.map((p) => this.rotate(p.x, p.y, this.shotAngle));
+    const xs = turned.map((p) => p.x);
+    const ys = turned.map((p) => p.y * this.tilt);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -124,7 +168,8 @@ export class Camera extends Container {
     // insetLeft: screen pixels on the left covered by something (the standings), so keep the points right of it.
     const fit = Math.min((this.viewW - insetLeft) / (maxX - minX + pad * 2), this.viewH / (maxY - minY + pad * 2));
     const zoom = Math.max(this.fitZoom(), Math.min(maxZoom, fit));
-    await this.lookAt((minX + maxX) / 2 - insetLeft / 2 / zoom, (minY + maxY) / 2, zoom, true, ms);
+    const mid = this.rotate((minX + maxX) / 2 - insetLeft / 2 / zoom, (minY + maxY) / 2 / this.tilt, -this.shotAngle);
+    await this.lookAt(mid.x, mid.y, zoom, true, ms);
   }
 
   get currentZoom(): number {
@@ -132,7 +177,11 @@ export class Camera extends Container {
   }
 
   private apply(): void {
+    this.lens.position.set(this.viewW / 2, this.viewH / 2);
+    this.lens.scale.set(1, this.tilt);
+    this.world.pivot.set(this.center.x, this.center.y);
+    this.world.position.set(0, 0);
+    this.world.rotation = this.shotAngle;
     this.world.scale.set(this.zoom);
-    this.world.position.set(this.viewW / 2 - this.center.x * this.zoom, this.viewH / 2 - this.center.y * this.zoom);
   }
 }

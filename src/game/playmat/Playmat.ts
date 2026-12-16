@@ -392,8 +392,8 @@ export class Playmat extends Container {
     if (!car.hand.some(isDiscardable)) return [];
     for (;;) {
       this.mode = 'discardAsk';
-      this.promptText.text = '🗑 Discard step: throw away cards?';
-      this.previewText.text = 'You may throw away cards from your hand before you draw back up to 7 (not Heat or Stress).';
+      this.promptText.text = 'Discard cards?';
+      this.previewText.text = 'Discard step: you may throw away cards from your hand before you draw back up to 7 (not Heat or Stress).';
       const want = await new Promise<boolean>((resolve) =>
         this.setButtons([
           { label: 'Yes, discard', primary: true, onClick: () => resolve(true) },
@@ -403,7 +403,7 @@ export class Playmat extends Container {
       if (!want) break;
       this.mode = 'discard';
       this.selected = [];
-      this.promptText.text = 'Pick the cards to throw away';
+      this.promptText.text = 'Pick cards to discard';
       this.previewText.text = 'Click cards (not Heat or Stress), then press "Throw away". Changed your mind? You don\'t have to discard.';
       const done = await new Promise<boolean>((resolve) =>
         this.setButtons([
