@@ -11,7 +11,7 @@ import { Button } from '../ui/Button';
 export const coachTips = {
   welcome: ['Welcome to your first race!', 'You drive the orange car (the one with the glow). The race is 2 laps against 3 bots. First over the line wins. I will pop up with tips as things happen.'],
   tires: ['Tires', 'Pick your starting tires. Soft tires let you take corners 4 faster, but wear out fast. Hard tires only +1, but last. Medium is in between. Try Medium for now.'],
-  plan: ['Your turn: gear and cards', 'Pick a gear on the left (1 to 4). The gear is how many cards you play. Click cards in your hand to pick them: your speed is the cards added up. Then press Go. You can shift 1 gear up or down for free.'],
+  plan: ['Your turn: gear and cards', 'First pick a gear (1 to 4) on the gear tiles and press Lock gear. Each tile shows what that gear gives you: cards to play, cooldown, ERS charge. Then click that many cards in your hand: your speed is the cards added up. Press Go. You can shift 1 gear up or down for free.'],
   corners: ['Watch the corners', 'Each corner has a speed sign (the number in the red circle). Go through faster than that and you pay the difference in Heat from your engine. The playmat shows a preview of where you will end up.'],
   heat: ['Heat and cooling', 'Heat cards clog your hand: they are worth nothing. Low gears cool your engine: in gear 1 you put 3 Heat back, in gear 2 you put 1 back. Run out of engine Heat in a corner and you spin!'],
   cornerHeat: ['You paid Heat', 'You took that corner too fast, so Heat cards went into your discard pile. They will come back in your hand later. Slow down a little before tight corners.'],
@@ -20,7 +20,7 @@ export const coachTips = {
   ers: ['ERS battery', 'Your battery charges in low gears: gear 1 charges the most, gear 2 a little, gears 3 and 4 not at all. Spend it for extra spaces: cheap right after a corner, dearer elsewhere. Like slipstream, it does not count as speed for corners.'],
   pit: ['Pit stop coming up', 'You must stop once in the pits this race. Near the end of the lap, turn on "Pit: YES" on the playmat before you press Go. The pit entry has a speed limit of 2, like a corner.'],
   pitstop: ['In the pits', 'Pick fresh tires. You can also shuffle your discard pile back into your deck. Then you wait in the pit exit lane, and next turn you drive back onto the track from there with your cards. The crew is usually quick, but now and then they have a great (or a slow) stop.'],
-  discard: ['End of your turn', 'You may throw away cards you do not want (not Heat or Stress). Then you draw back up to 7 cards. Tip: keep high cards for the straights.'],
+  discard: ['End of your turn', 'The game asks: throw away cards? Say yes to pick cards you do not want (not Heat or Stress), or no to keep them all. Then you draw back up to 7 cards. Tip: keep high cards for the straights.'],
   spin: ['Spin out!', 'Not enough Heat left to pay for that corner, so you spun: back before the corner, gear 1, and Stress cards in your hand. Keep some Heat in the engine for the corners.'],
   adrenaline: ['Adrenaline', 'The car in last place gets +1 space (it does not count as speed in corners) and +1 cooldown. It helps you catch up.'],
   finish: ['Well done!', 'You finished your first race. Try a single race next, with more bots, weather and upgrade cards. Have fun!'],

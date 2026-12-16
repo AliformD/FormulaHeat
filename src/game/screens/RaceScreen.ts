@@ -513,7 +513,19 @@ export class RaceScreen extends Screen implements HumanSeat {
   async askBoost(car: CarState): Promise<boolean> {
     const speed = this.race.turnOf(car).speed;
     await this.coach?.tip('boost');
-    const answer = await this.playmat.ask('Boost?', `Pay 1 Heat to flip cards until a speed card shows, and add it to your speed (now ${speed}). Careful near corners!`, ['Boost', 'No boost']);
+    // Show where a boost could land you: +1 to +4 spaces (the card is a surprise).
+    const turn = this.race.turnOf(car);
+    this.drawLanding(
+      car,
+      [1, 2, 3, 4].map((v) => ({ spaces: v, speed: speed + v, label: `+${v}` })),
+      turn.startDistance,
+    );
+    const answer = await this.playmat.ask(
+      'Boost?',
+      `Pay 1 Heat to flip cards until a speed card shows, and add it to your speed (now ${speed}). The rings show where +1 to +4 would land you: green = fine, orange = pays Heat, red = spin out.`,
+      ['Boost', 'No boost'],
+    );
+    this.drawLanding(car, []);
     return answer === 'Boost';
   }
 
@@ -532,11 +544,13 @@ export class RaceScreen extends Screen implements HumanSeat {
   async askSlipstream(car: CarState): Promise<boolean> {
     await this.coach?.tip('slipstream');
     const spaces = this.race.slipstreamSpaces(car);
+    this.drawLanding(car, [{ spaces, speed: this.race.turnOf(car).speed }], this.race.turnOf(car).startDistance);
     const answer = await this.playmat.ask(
       'Slipstream?',
       `A car is right next to you or just ahead. Move ${spaces} more spaces for free. Your speed for corners stays ${this.race.turnOf(car).speed}.${this.cornerWarning(car, spaces)}`,
       ['Slipstream', 'No thanks'],
     );
+    this.drawLanding(car, []);
     return answer === 'Slipstream';
   }
 
@@ -544,11 +558,13 @@ export class RaceScreen extends Screen implements HumanSeat {
     const turn = this.race.turnOf(car);
     await this.coach?.tip('ers');
     const warn = this.cornerWarning(car, spaces);
+    this.drawLanding(car, [{ spaces, speed: turn.speed }], turn.startDistance);
     const answer = await this.playmat.ask(
       `Deploy ERS? (battery ${car.ers})`,
       `Spend ${cost} battery to move ${spaces} more spaces. Your speed for corners stays ${turn.speed}.${warn}`,
       ['Deploy', 'Save it'],
     );
+    this.drawLanding(car, []);
     return answer === 'Deploy';
   }
 
@@ -792,7 +808,9 @@ export class RaceScreen extends Screen implements HumanSeat {
         break;
       case 'ersCharge':
         this.bubble(view, `🔋 +${event.amount}`, 0x39d0ff);
-        sound.play('charge');
+        // Your own charge gets the big animation: blocks fly into the battery bar.
+        if (car && this.controller.isHuman(car) && this.playmat.shownCar === car) await this.playmat.animateErsGain(car, event.amount);
+        else sound.play('charge');
         break;
       case 'lap': {
         const final = event.lap === event.of;
@@ -850,6 +868,7 @@ export class RaceScreen extends Screen implements HumanSeat {
     }
     this.cameraButton.label = `Camera: ${{ tv: 'TV', me: 'Me', whole: 'Whole' }[settings.camera]}`;
     if (step) {
+      if (settings.camera !== 'tv') void this.camera.setShot(0, 1, 600);
       if (settings.camera === 'whole') void this.camera.showAll();
       else void this.frameCarAndCorner(this.myCar());
     }
@@ -876,6 +895,18 @@ export class RaceScreen extends Screen implements HumanSeat {
     return passes || close || front || seen;
   }
 
+  /**
+   * Pick a TV shot: [turn, tilt]. About a third are straight down; the rest
+   * turn up to 25 degrees and tilt the view like a camera on a crane.
+   */
+  private tvShot(): [number, number] {
+    const r = Math.random();
+    if (r < 0.3) return [0, 1];
+    const angle = (Math.random() - 0.5) * 0.85;
+    const tilt = 0.68 + Math.random() * 0.22;
+    return [angle, tilt];
+  }
+
   /** Show a car and the next corner it is heading for. */
   private async frameCarAndCorner(car: CarState, ms = 450): Promise<void> {
     const view = this.cars.get(car.id);
@@ -897,11 +928,15 @@ export class RaceScreen extends Screen implements HumanSeat {
     if (this.camera.manual) return;
     switch (settings.camera) {
       case 'whole':
+        void this.camera.setShot(0, 1);
         return;
       case 'me':
+        void this.camera.setShot(0, 1);
         await this.frameCarAndCorner(this.myCar());
         return;
       case 'tv':
+        // A new TV shot for each car: often a turned, tilted "crane" view.
+        void this.camera.setShot(...this.tvShot());
         // Your turn: your car and your next corner. A bot: go there only if it is worth watching.
         if (this.controller.isHuman(car)) await this.frameCarAndCorner(car);
         else if (this.shouldFollow(view, car.distance, car.distance) && !this.camera.isInView(view.x, view.y, 120)) {
@@ -1126,9 +1161,34 @@ export class RaceScreen extends Screen implements HumanSeat {
     ).then(() => t.destroy());
   }
 
+  /**
+   * Rings on the track where an extra move (boost, slipstream, ERS) would
+   * land the car, coloured by what the corners would cost at that speed.
+   * Pass an empty list to clear them.
+   */
+  private drawLanding(car: CarState, items: { spaces: number; speed: number; label?: string }[], startDistance = car.distance): void {
+    this.ghost.clear();
+    this.ghost.removeChildren().forEach((c) => c.destroy());
+    for (const item of items) {
+      const to = car.distance + item.spaces;
+      const heat = this.race.heatForCorners(car, startDistance, to, item.speed);
+      const color = heat > car.engine.length ? 0xff3b30 : heat > 0 ? 0xffb21f : 0x2ec27e;
+      const p = this.track.pose(to, car.lane);
+      this.ghost.circle(p.x, p.y, 20).fill({ color, alpha: 0.18 }).stroke({ width: 4, color });
+      if (item.label) {
+        const t = new Text({ text: item.label, style: { fontFamily: theme.font, fontSize: 18, fontWeight: '900', fill: 0xffffff, stroke: { color: 0x000000, width: 4 } } });
+        t.anchor.set(0.5);
+        t.position.set(p.x, p.y);
+        this.ghost.addChild(t);
+      } else this.ghost.circle(p.x, p.y, 6).fill(color);
+    }
+    if (items.length) void this.camera.frameAll([this.cars.get(car.id)!.position, ...items.map((i) => this.track.pose(car.distance + i.spaces, car.lane))], 1.15, 350, 160, 370);
+  }
+
   /** Shows where the planned move would end, on the track. */
   private drawGhost(car: CarState, preview: MovePreview | null): void {
     this.ghost.clear();
+    this.ghost.removeChildren().forEach((c) => c.destroy());
     if (!preview) return;
     const color = preview.spinOut ? 0xff3b30 : preview.heat > 0 ? 0xffb21f : 0x2ec27e;
     const p = this.track.pose(preview.to, car.lane);
