@@ -21,7 +21,8 @@ import { randomOffer } from '../../engine/upgrades';
 import { Draft } from '../../engine/draft';
 import { DraftPanel } from '../race/DraftPanel';
 import { createCar } from '../draw/drawCar';
-import { SECTORS, weatherIcons } from '../../engine/weather';
+import { SECTORS } from '../../engine/weather';
+import { WeatherPanel } from '../race/WeatherPanel';
 import { CarView } from '../race/CarView';
 import { RaceController, type HumanSeat, type Seat } from '../race/RaceController';
 import type { RaceSetup } from '../race/raceSetup';
@@ -47,8 +48,7 @@ export class RaceScreen extends Screen implements HumanSeat {
   private readonly standings: Leaderboard;
   private readonly turnPanel: TurnPanel;
   private readonly rain = new RainOverlay(theme.designWidth, PLAYMAT_TOP);
-  private readonly weatherText: Text;
-  private readonly weatherPanel = new Graphics();
+  private readonly weatherPanel = new WeatherPanel();
   /** The safety car (shown only while it is out). */
   private readonly safetyCar = new Container();
   private readonly scLight = new Graphics();
@@ -140,11 +140,11 @@ export class RaceScreen extends Screen implements HumanSeat {
     this.turnPanel = new TurnPanel(440, 214);
     this.turnPanel.position.set(theme.designWidth - 452, 12);
     this.addChild(this.standings, this.turnPanel);
-    this.weatherText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 16, fontWeight: '600', fill: theme.colors.text, lineHeight: 22 } });
-    this.weatherText.position.set(396, 64);
-    this.addChild(this.weatherPanel, this.weatherText);
+    this.weatherPanel.position.set(384, 58);
+    this.weatherPanel.visible = !!this.race.weather;
+    this.addChild(this.weatherPanel);
     this.flagText = new Text({ text: '', style: { fontFamily: theme.font, fontSize: 20, fontWeight: '900', fill: 0x0b0e12 } });
-    this.flagText.position.set(396, 124);
+    this.flagText.position.set(396, this.flagTop() + 6);
     this.addChild(this.flagPanel, this.flagText);
     const scBody = createCar(0xf5c518);
     scBody.scale.set(1.15);
@@ -1010,19 +1010,20 @@ export class RaceScreen extends Screen implements HumanSeat {
     if (!w) return;
     const round = Math.max(1, this.race.round);
     for (let s = 0; s < SECTORS; s++) this.track.setSectorWeather(s, SECTORS, w.at(round, s));
-    const now = Array.from({ length: SECTORS }, (_, s) => `S${s + 1} ${weatherIcons[w.at(round, s)]}`).join('   ');
     const roundsPerLap = Math.max(4, Math.round(this.race.track.spaces / 7));
-    const ahead = this.race.f1Config.weather.forecastLaps * roundsPerLap;
-    const items = w.forecast(round, ahead).slice(0, 3);
-    const fc = items.length === 0 ? 'no change expected' : items.map((i) => `${weatherIcons[i.state]} ${i.sector === null ? 'all' : `S${i.sector + 1}`} in ${i.inRounds}`).join(' · ');
-    this.weatherText.text = `Weather  ${now}\nForecast: ${fc} (rounds)`;
-    this.weatherPanel.clear().roundRect(384, 58, Math.max(300, this.weatherText.width + 24), 54, 10).fill({ color: theme.colors.panel, alpha: 0.82 });
+    const horizon = this.race.f1Config.weather.forecastLaps * roundsPerLap;
+    this.weatherPanel.refresh(w, round, roundsPerLap, horizon);
     // Rain where the camera is looking: the active car's sector.
     const focus = this.activeCar ?? this.race.raceOrder()[0];
     const state = focus ? w.atDistance(round, focus.distance) : 'dry';
     const strength = state === 'heavy' ? 1 : state === 'light' ? 0.45 : state === 'snow' ? 1 : 0;
     this.rain.set(strength, state === 'snow');
     sound.weather(state);
+  }
+
+  /** Where the safety car box goes: under the weather box if there is one. */
+  private flagTop(): number {
+    return this.race.weather ? 58 + WeatherPanel.HEIGHT + 8 : 58;
   }
 
   /** The safety car box at the top, and the safety car on the track. */
@@ -1036,7 +1037,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       return;
     }
     this.flagText.text = n.endAnnounced ? 'SAFETY CAR IN THIS LAP · racing next round' : 'SAFETY CAR · no overtaking · front row 2, others up to 5';
-    this.flagPanel.clear().roundRect(384, 118, this.flagText.width + 24, 36, 8).fill(0xf5c518);
+    this.flagPanel.clear().roundRect(384, this.flagTop(), this.flagText.width + 24, 36, 8).fill(0xf5c518);
   }
 
   /** True while the safety car drives out of (or into) the pit lane on its own. */

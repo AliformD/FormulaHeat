@@ -12,6 +12,8 @@ import { GearPicker, type GearPerks } from './GearPicker';
 import { cooldownForGear } from '../../engine/rules';
 import { ease, tween, wait } from '../anim/tween';
 import { CarStatus } from './CarStatus';
+import { SpeedGauge } from './SpeedGauge';
+import { nextCorner } from '../../engine/track';
 import { compoundNames, cornerWear } from '../../engine/f1';
 
 export const PLAYMAT_TOP = 590;
@@ -30,6 +32,9 @@ const SPOT = {
 type Pile = 'deck' | 'hand' | 'discard' | 'engine' | 'play';
 
 /** What the player can see while planning: a guess of the move. */
+/** The box the help text must fit in (right of the speed gauge, above the buttons). */
+const PREVIEW = { x: 1284, y: PLAYMAT_TOP + 112, width: 290, height: 114 };
+
 export interface MovePreview {
   /** Corners crossed: printed speed and your limit. */
   corners: { printed: number; limit: number }[];
@@ -56,6 +61,11 @@ export class Playmat extends Container {
   private readonly status = new CarStatus();
   private readonly promptText: Text;
   private readonly previewText: Text;
+  private readonly gauge = new SpeedGauge();
+  /** The speed the player is planning (null = no cards picked yet). */
+  private plannedSpeed: number | null = null;
+  /** Each car's speed on its last move. */
+  private readonly lastSpeed = new Map<number, number>();
   private readonly buttons = new Container();
   private car: CarState | null = null;
   private mode: 'idle' | 'gear' | 'plan' | 'discardAsk' | 'discard' = 'idle';
@@ -119,7 +129,11 @@ export class Playmat extends Container {
     this.promptText = new Text({ text: '', style: style(19, theme.colors.accent, '700') });
     this.promptText.position.set(1170, PLAYMAT_TOP + 58);
     this.previewText = new Text({ text: '', style: style(17, theme.colors.text, '600') });
-    this.previewText.position.set(1170, PLAYMAT_TOP + 120);
+    this.previewText.position.set(PREVIEW.x, PREVIEW.y);
+    this.promptText.style.wordWrapWidth = 214;
+    this.gauge.position.set(1162, PLAYMAT_TOP + 112);
+    this.gauge.visible = false;
+    this.addChild(this.gauge);
     this.buttons.position.set(1170, PLAYMAT_TOP + 232);
     this.gearPicker.position.set(566 + (528 - GearPicker.width) / 2, PLAYMAT_TOP + 14);
     this.gearPicker.visible = false;
@@ -285,6 +299,7 @@ export class Playmat extends Container {
     if (!animate) sorted.forEach(([card]) => this.cardLayer.addChild(this.views.get(card.id)!));
 
     this.status.refresh(this.race, car);
+    this.refreshGauge();
     this.counts.get('engine')!.text = String(car.engine.length);
     this.counts.get('deck')!.text = String(car.deck.length);
     this.counts.get('discard')!.text = String(car.discard.length);
@@ -325,9 +340,10 @@ export class Playmat extends Container {
     this.shifter.setAllowed([], new Map());
     const cardIds = [...this.selected];
     this.selected = [];
+    this.plannedSpeed = null;
     this.onPreview?.(car, null);
-    this.promptText.text = '';
-    this.previewText.text = '';
+    this.setPrompt('');
+    this.setPreview('');
     this.setButtons([]);
     return { gear: this.pickedGear, cardIds, pit };
   }
@@ -336,6 +352,8 @@ export class Playmat extends Container {
   private async pickGearStep(car: CarState): Promise<void> {
     this.mode = 'gear';
     this.selected = [];
+    this.plannedSpeed = null;
+    this.refreshGauge();
     this.onPreview?.(car, null);
     this.gearPicker.show(this.gearPerks(car), this.pickedGear);
     this.updateGearText();
@@ -346,14 +364,14 @@ export class Playmat extends Container {
 
   private updateGearText(): void {
     const car = this.car!;
-    this.promptText.text = 'Step 1: pick a gear';
+    this.setPrompt('Step 1: pick a gear');
     const lines = [
       'Look at your cards, then pick a gear. You play as many cards as your gear.',
       `Low gears cool the engine${this.race.f1.ers ? ' and charge the ERS battery' : ''}. High gears go faster.`,
     ];
     const option = this.race.gearOptions(car).find((o) => o.gear === this.pickedGear);
     if (option?.heatCost) lines.push(`Jumping 2 gears costs ${option.heatCost} Heat.`);
-    this.previewText.text = lines.join('\n');
+    this.setPreview(lines.join('\n'));
   }
 
   /** Step 2: the cards. Resolves true for Go, false to go back to the gear step. */
@@ -392,8 +410,8 @@ export class Playmat extends Container {
     if (!car.hand.some(isDiscardable)) return [];
     for (;;) {
       this.mode = 'discardAsk';
-      this.promptText.text = 'Discard cards?';
-      this.previewText.text = 'Discard step: you may throw away cards from your hand before you draw back up to 7 (not Heat or Stress).';
+      this.setPrompt('Discard cards?');
+      this.setPreview('Discard step: you may throw away cards from your hand before you draw back up to 7 (not Heat or Stress).');
       const want = await new Promise<boolean>((resolve) =>
         this.setButtons([
           { label: 'Yes, discard', primary: true, onClick: () => resolve(true) },
@@ -403,8 +421,8 @@ export class Playmat extends Container {
       if (!want) break;
       this.mode = 'discard';
       this.selected = [];
-      this.promptText.text = 'Pick cards to discard';
-      this.previewText.text = 'Click cards (not Heat or Stress), then press "Throw away". Changed your mind? You don\'t have to discard.';
+      this.setPrompt('Pick cards to discard');
+      this.setPreview('Click cards (not Heat or Stress), then press "Throw away". Changed your mind? You don\'t have to discard.');
       const done = await new Promise<boolean>((resolve) =>
         this.setButtons([
           { label: 'Throw away', primary: true, onClick: () => resolve(true) },
@@ -418,21 +436,21 @@ export class Playmat extends Container {
     this.mode = 'idle';
     const ids = [...this.selected];
     this.selected = [];
-    this.promptText.text = '';
-    this.previewText.text = '';
+    this.setPrompt('');
+    this.setPreview('');
     this.setButtons([]);
     return ids;
   }
 
   /** Ask a question with buttons. Resolves with the label pressed. */
   async ask(prompt: string, detail: string, labels: string[]): Promise<string> {
-    this.promptText.text = prompt;
-    this.previewText.text = detail;
+    this.setPrompt(prompt);
+    this.setPreview(detail);
     const answer = await new Promise<string>((resolve) =>
       this.setButtons(labels.map((label, i) => ({ label, primary: i === 0, onClick: () => resolve(label) }))),
     );
-    this.promptText.text = '';
-    this.previewText.text = '';
+    this.setPrompt('');
+    this.setPreview('');
     this.setButtons([]);
     return answer;
   }
@@ -440,11 +458,68 @@ export class Playmat extends Container {
   /** Show a message with no buttons (like "Vega is driving..."). */
   setStatus(prompt: string, detail = ''): void {
     if (this.mode !== 'idle') return;
-    this.promptText.text = prompt;
-    this.previewText.text = detail;
+    this.setPrompt(prompt);
+    this.setPreview(detail);
   }
 
   // ---------------------------------------------------------------------
+
+  /**
+   * Sets the help text and shrinks it until it fits its box, so it never runs
+   * under the buttons. If it still doesn't fit at the smallest size, the last
+   * lines are cut (the most important lines come first).
+   */
+  private setPreview(text: string): void {
+    const t = this.previewText;
+    const wide = !this.gauge.visible;
+    const x = wide ? 1170 : PREVIEW.x;
+    const width = wide ? 404 : PREVIEW.width;
+    t.position.set(x, PREVIEW.y);
+    t.style.wordWrapWidth = width;
+    let lines = text.split('\n');
+    for (;;) {
+      for (const size of [17, 16, 15, 14, 13]) {
+        t.style.fontSize = size;
+        t.style.lineHeight = Math.round(size * 1.25);
+        t.text = lines.join('\n');
+        if (t.height <= PREVIEW.height) return;
+      }
+      if (lines.length <= 1) return;
+      lines = lines.slice(0, -1);
+    }
+  }
+
+  /** The orange step text under the car name (2 lines at most). */
+  private setPrompt(text: string): void {
+    const t = this.promptText;
+    for (const size of [19, 17, 15]) {
+      t.style.fontSize = size;
+      t.style.lineHeight = Math.round(size * 1.25);
+      t.text = text;
+      if (t.height <= 50) return;
+    }
+  }
+
+  /** Redraw the speedometer: the planned speed, or the speed of the last turn. */
+  private refreshGauge(): void {
+    const car = this.car;
+    if (!car || car.finished) {
+      this.gauge.visible = false;
+      return;
+    }
+    this.gauge.visible = true;
+    const next = nextCorner(this.race.track, car.distance);
+    const limit = next ? this.race.cornerLimit(car, next.corner) : null;
+    const cornerText = next ? `corner in ${next.spacesAway}` : '';
+    if (this.plannedSpeed !== null) {
+      this.gauge.set(this.plannedSpeed, 'PLANNED', limit, cornerText);
+    } else {
+      const turn = this.race.turnIfAny(car);
+      if (turn && turn.plannedCards.length > 0) this.lastSpeed.set(car.id, turn.speed);
+      const last = this.lastSpeed.get(car.id) ?? null;
+      this.gauge.set(last, last === null ? 'SPEED' : 'LAST MOVE', limit, cornerText);
+    }
+  }
 
   private setButtons(list: { label: string; primary?: boolean; onClick: () => void }[]): void {
     this.buttons.removeChildren().forEach((c) => c.destroy());
@@ -502,9 +577,11 @@ export class Playmat extends Container {
     const car = this.car!;
     const option = this.race.gearOptions(car).find((o) => o.gear === this.pickedGear);
     const need = this.pickedGear - this.selected.length;
-    this.promptText.text = need > 0 ? `Step 2: pick ${need} card${need > 1 ? 's' : ''}` : `Gear ${this.pickedGear}: ready. Press Go!`;
+    this.setPrompt(need > 0 ? `Step 2: pick ${need} card${need > 1 ? 's' : ''}` : `Gear ${this.pickedGear}: ready. Press Go!`);
     const cards = car.hand.filter((c) => this.selected.includes(c.id));
     const preview = this.previewOf(car, cards, option?.heatCost ?? 0);
+    this.plannedSpeed = cards.length > 0 ? preview.speed : null;
+    this.refreshGauge();
     const lines: string[] = [];
     if (option?.heatCost) lines.push(`Shifting 2 gears costs ${option.heatCost} Heat.`);
     const cap = this.race.speedCap(car);
@@ -516,9 +593,11 @@ export class Playmat extends Container {
       lines.push(`🔧 Pitting: you stop at the pit entry (${preview.pitAway} spaces away). Pit limit ${limit}: each speed point over costs 1 Heat.`);
     }
     if (cards.length > 0) {
-      lines.push(`Speed ${preview.speed}${preview.stress ? ` + ${preview.stress} Stress (unknown)` : ''}${this.race.turnOf(car).hasAdrenaline ? ' (+1 adrenaline space, not speed)' : ''}`);
-      lines.push(`You'd reach about space ${((preview.to % this.race.track.spaces) + this.race.track.spaces) % this.race.track.spaces}.`);
-      if (preview.heat > 0) lines.push(preview.spinOut ? `⚠ Too fast! Corners cost ${preview.heat} Heat, you have ${car.engine.length - (option?.heatCost ?? 0)}: SPIN OUT.` : `Corners cost ${preview.heat} Heat.`);
+      // The speed itself is on the gauge. Only the extras go here.
+      if (preview.stress) lines.push(`+ ${preview.stress} Stress card${preview.stress > 1 ? 's' : ''}: speed unknown until flipped.`);
+      if (this.race.turnOf(car).hasAdrenaline) lines.push('Adrenaline: +1 space (not speed).');
+      // Most important first: if the text has to be cut, this line stays.
+      if (preview.heat > 0) lines.unshift(preview.spinOut ? `⚠ Too fast! Corners cost ${preview.heat} Heat, you have ${car.engine.length - (option?.heatCost ?? 0)}: SPIN OUT.` : `Corners cost ${preview.heat} Heat.`);
       if (this.race.f1.tires && preview.corners.length > 0) {
         const wear = preview.corners.reduce((s, c) => s + cornerWear(car.tire.compound, preview.speed, c.printed, this.race.f1Config, this.race.isWet(car)), 0);
         const limits = preview.corners.map((c) => `${c.printed}→${c.limit}`).join(', ');
@@ -529,7 +608,7 @@ export class Playmat extends Container {
         lines.push(charge > 0 ? `Gear ${this.pickedGear} charges the battery +${charge}.` : `Gear ${this.pickedGear} doesn't charge the battery (only gears 1 and 2 do).`);
       }
     }
-    this.previewText.text = lines.join('\n');
+    this.setPreview(lines.join('\n'));
     this.onPreview?.(car, cards.length > 0 ? preview : null);
   }
 
