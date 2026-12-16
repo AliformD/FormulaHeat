@@ -26,7 +26,16 @@ export class CarStatus extends Container {
     this.addChild(this.g, this.tireText, this.setsText, this.ersText);
   }
 
-  refresh(race: Race, car: CarState): void {
+  /** Where battery cell i sits (in this panel's space), for the ERS animation. */
+  cellCenter(race: Race, i: number): { x: number; y: number } {
+    const cap = race.f1Config.ers.capacity;
+    const top = race.f1.tires ? 54 : 0;
+    const cell = Math.min(14, Math.floor(170 / cap) - 3);
+    return { x: Math.min(i, cap - 1) * (cell + 3) + cell / 2, y: top + 28 };
+  }
+
+  /** Redraw. `ersShown` shows a different battery level (used while the charge animation plays). */
+  refresh(race: Race, car: CarState, ersShown = car.ers): void {
     const g = this.g;
     g.clear();
     this.visible = race.f1.tires || race.f1.ers;
@@ -58,11 +67,11 @@ export class CarStatus extends Container {
       // Battery: one cell per unit.
       const cap = race.f1Config.ers.capacity;
       const top = race.f1.tires ? 54 : 0;
-      this.ersText.text = `⚡ ERS ${car.ers}/${cap}`;
+      this.ersText.text = `⚡ ERS ${ersShown}/${cap}`;
       this.ersText.position.set(0, top);
       const cell = Math.min(14, Math.floor(170 / cap) - 3);
       for (let i = 0; i < cap; i++) {
-        g.roundRect(i * (cell + 3), top + 22, cell, 12, 3).fill(i < car.ers ? 0x39d0ff : 0x2a2f36);
+        g.roundRect(i * (cell + 3), top + 22, cell, 12, 3).fill(i < ersShown ? 0x39d0ff : 0x2a2f36);
       }
     } else {
       this.ersText.text = '';

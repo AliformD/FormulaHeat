@@ -3,12 +3,14 @@ import { isDiscardable, isPlayable, type Card } from '../../engine/cards';
 import type { CarState } from '../../engine/car';
 import type { Race } from '../../engine/race';
 import { cornersCrossed } from '../../engine/track';
-import { wait } from '../anim/tween';
 import { theme } from '../theme';
 import { sound } from '../audio/sound';
 import { Button } from '../ui/Button';
 import { CARD_H, CardView } from './CardView';
 import { GearShifter } from './GearShifter';
+import { GearPicker, type GearPerks } from './GearPicker';
+import { cooldownForGear } from '../../engine/rules';
+import { ease, tween, wait } from '../anim/tween';
 import { CarStatus } from './CarStatus';
 import { compoundNames, cornerWear } from '../../engine/f1';
 
@@ -56,7 +58,10 @@ export class Playmat extends Container {
   private readonly previewText: Text;
   private readonly buttons = new Container();
   private car: CarState | null = null;
-  private mode: 'idle' | 'plan' | 'discard' = 'idle';
+  private mode: 'idle' | 'gear' | 'plan' | 'discardAsk' | 'discard' = 'idle';
+  private readonly gearPicker = new GearPicker();
+  /** Flying ERS blocks go here (on top of everything). */
+  private readonly fxLayer = new Container();
   private selected: number[] = [];
   private pickedGear = 1;
   /** The pit toggle while planning: null = can't pit this turn. */
@@ -116,7 +121,80 @@ export class Playmat extends Container {
     this.previewText = new Text({ text: '', style: style(17, theme.colors.text, '600') });
     this.previewText.position.set(1170, PLAYMAT_TOP + 120);
     this.buttons.position.set(1170, PLAYMAT_TOP + 232);
-    this.addChild(this.title, this.lapText, this.promptText, this.previewText, this.buttons, this.cardLayer);
+    this.gearPicker.position.set(566 + (528 - GearPicker.width) / 2, PLAYMAT_TOP + 14);
+    this.gearPicker.visible = false;
+    this.gearPicker.onPick = (g) => this.pickGear(g);
+    this.addChild(this.title, this.lapText, this.promptText, this.previewText, this.buttons, this.gearPicker, this.cardLayer, this.fxLayer);
+  }
+
+  /** What each gear gives this car this turn (for the gear picker). */
+  private gearPerks(car: CarState): GearPerks[] {
+    const options = this.race.gearOptions(car);
+    const out: GearPerks[] = [];
+    for (let gear = 1; gear <= this.race.rules.highestGear; gear++) {
+      const option = options.find((o) => o.gear === gear);
+      out.push({
+        gear,
+        cards: gear,
+        cooldown: cooldownForGear(this.race.rules, gear),
+        ers: this.race.f1.ers ? this.race.ersChargeForGear(gear) : null,
+        shiftHeat: option ? option.heatCost : null,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * ERS charge: blue battery blocks pop up in the middle of the screen and
+   * fly into the battery bar, which fills up as they land.
+   */
+  async animateErsGain(car: CarState, amount: number): Promise<void> {
+    if (this.car !== car || amount <= 0 || !this.race.f1.ers) return;
+    const before = car.ers - amount;
+    this.status.refresh(this.race, car, before);
+    const start = { x: 800, y: 300 };
+    const label = new Text({ text: `⚡ +${amount} ERS`, style: { fontFamily: theme.font, fontSize: 40, fontWeight: '900', fill: 0x39d0ff, stroke: { color: 0x002235, width: 6 } } });
+    label.anchor.set(0.5);
+    label.position.set(start.x, start.y - 70);
+    this.fxLayer.addChild(label);
+    void tween(250, (t) => label.scale.set(0.5 + t * 0.5), ease.out);
+    const flights: Promise<void>[] = [];
+    for (let i = 0; i < amount; i++) {
+      const target = this.status.cellCenter(this.race, before + i);
+      const tx = this.status.x + target.x;
+      const ty = this.status.y + target.y;
+      const block = new Graphics();
+      block.circle(0, 0, 36).fill({ color: 0x39d0ff, alpha: 0.2 });
+      block.roundRect(-22, -15, 44, 30, 7).fill(0x39d0ff).stroke({ width: 3, color: 0xbff0ff });
+      block.roundRect(-16, -10, 14, 6, 3).fill({ color: 0xffffff, alpha: 0.5 });
+      const sx = start.x + (i - (amount - 1) / 2) * 60;
+      block.position.set(sx, start.y);
+      block.scale.set(0);
+      this.fxLayer.addChild(block);
+      flights.push(
+        (async () => {
+          await tween(220, (t) => block.scale.set(t * 1.2), ease.out);
+          await wait(250 + i * 140);
+          sound.play('charge');
+          // Curve up and over into the battery cell.
+          await tween(
+            520,
+            (t) => {
+              block.position.set(sx + (tx - sx) * t, start.y + (ty - start.y) * t - Math.sin(t * Math.PI) * 120);
+              block.scale.set(1.2 - 0.7 * t);
+              block.rotation = t * Math.PI;
+            },
+            ease.inOut,
+          );
+          block.destroy();
+          this.status.refresh(this.race, car, before + i + 1);
+        })(),
+      );
+    }
+    await Promise.all(flights);
+    await tween(250, (t) => (label.alpha = 1 - t), ease.in);
+    label.destroy();
+    this.status.refresh(this.race, car);
   }
 
   /** The lap the shown car is on, big, under its name. */
@@ -212,17 +290,20 @@ export class Playmat extends Container {
     this.counts.get('discard')!.text = String(car.discard.length);
     await Promise.all(moves);
     if (animate) sorted.forEach(([card]) => this.cardLayer.addChild(this.views.get(card.id)!));
-    if (this.mode !== 'plan') await this.shifter.moveTo(car.gear, animate);
+    if (this.mode !== 'plan' && this.mode !== 'gear') await this.shifter.moveTo(car.gear, animate);
   }
 
   // ---------------------------------------------------------------------
   // Asking the player
   // ---------------------------------------------------------------------
 
-  /** Let the player pick a gear and cards. Resolves when they press Go. */
+  /**
+   * The player's turn plan, in two steps:
+   *   1. pick a gear (you can look at your cards, but not pick them yet)
+   *   2. pick that many cards, then Go (or go back and change gear)
+   */
   async plan(car: CarState): Promise<{ gear: number; cardIds: number[]; pit: boolean }> {
     await this.show(car);
-    this.mode = 'plan';
     this.selected = [];
     const options = this.race.gearOptions(car);
     this.pickedGear = options.some((o) => o.gear === car.gear) ? car.gear : options[0].gear;
@@ -231,11 +312,59 @@ export class Playmat extends Container {
     // Pitting is offered when the pit entry is close (within reach of a big move).
     const away = this.race.spacesToPitEntry(car);
     this.pitOn = this.race.canPit(car) && away !== null && away <= 20 ? false : null;
+
+    for (;;) {
+      await this.pickGearStep(car);
+      const go = await this.pickCardsStep();
+      if (go) break;
+    }
+    const pit = (this.pitOn as boolean | null) === true;
+    this.pitOn = null;
+    this.mode = 'idle';
+    this.gearPicker.hide();
+    this.shifter.setAllowed([], new Map());
+    const cardIds = [...this.selected];
+    this.selected = [];
+    this.onPreview?.(car, null);
+    this.promptText.text = '';
+    this.previewText.text = '';
+    this.setButtons([]);
+    return { gear: this.pickedGear, cardIds, pit };
+  }
+
+  /** Step 1: the gear. Resolves when the player locks it in. */
+  private async pickGearStep(car: CarState): Promise<void> {
+    this.mode = 'gear';
+    this.selected = [];
+    this.onPreview?.(car, null);
+    this.gearPicker.show(this.gearPerks(car), this.pickedGear);
+    this.updateGearText();
+    void this.sync();
+    await new Promise<void>((resolve) => this.setButtons([{ label: 'Lock gear', primary: true, onClick: resolve }]));
+    this.gearPicker.hide();
+  }
+
+  private updateGearText(): void {
+    const car = this.car!;
+    this.promptText.text = 'Step 1: pick a gear';
+    const lines = [
+      'Look at your cards, then pick a gear. You play as many cards as your gear.',
+      `Low gears cool the engine${this.race.f1.ers ? ' and charge the ERS battery' : ''}. High gears go faster.`,
+    ];
+    const option = this.race.gearOptions(car).find((o) => o.gear === this.pickedGear);
+    if (option?.heatCost) lines.push(`Jumping 2 gears costs ${option.heatCost} Heat.`);
+    this.previewText.text = lines.join('\n');
+  }
+
+  /** Step 2: the cards. Resolves true for Go, false to go back to the gear step. */
+  private async pickCardsStep(): Promise<boolean> {
+    this.mode = 'plan';
     this.updatePlanText();
-    await new Promise<void>((resolve) => {
+    return new Promise<boolean>((resolve) => {
       const buttons = () => {
         const list: { label: string; primary?: boolean; onClick: () => void }[] = [
-          { label: 'Go!', primary: true, onClick: () => this.selected.length === this.pickedGear && resolve() },
+          { label: 'Go!', primary: true, onClick: () => this.selected.length === this.pickedGear && resolve(true) },
+          { label: '◀ Change gear', onClick: () => resolve(false) },
         ];
         if (this.pitOn !== null) {
           list.push({
@@ -252,28 +381,40 @@ export class Playmat extends Container {
       };
       buttons();
     });
-    const pit = (this.pitOn as boolean | null) === true;
-    this.pitOn = null;
-    this.mode = 'idle';
-    this.shifter.setAllowed([], new Map());
-    const cardIds = [...this.selected];
-    this.selected = [];
-    this.onPreview?.(car, null);
-    this.promptText.text = '';
-    this.previewText.text = '';
-    this.setButtons([]);
-    return { gear: this.pickedGear, cardIds, pit };
   }
 
-  /** Let the player pick cards to throw away. Resolves when they press Done. */
+  /**
+   * The discard step. First a clear yes/no question, so it can't be clicked
+   * past by habit. "Yes" lets you pick cards (and you can still change your mind).
+   */
   async discard(car: CarState): Promise<number[]> {
     await this.show(car);
     if (!car.hand.some(isDiscardable)) return [];
-    this.mode = 'discard';
-    this.selected = [];
-    this.promptText.text = 'Discard?';
-    this.previewText.text = 'Click cards to throw away (not Heat or Stress), then press Done. Or just press Done.';
-    await new Promise<void>((resolve) => this.setButtons([{ label: 'Done', primary: true, onClick: resolve }]));
+    for (;;) {
+      this.mode = 'discardAsk';
+      this.promptText.text = '🗑 Discard step: throw away cards?';
+      this.previewText.text = 'You may throw away cards from your hand before you draw back up to 7 (not Heat or Stress).';
+      const want = await new Promise<boolean>((resolve) =>
+        this.setButtons([
+          { label: 'Yes, discard', primary: true, onClick: () => resolve(true) },
+          { label: 'No, keep all', onClick: () => resolve(false) },
+        ]),
+      );
+      if (!want) break;
+      this.mode = 'discard';
+      this.selected = [];
+      this.promptText.text = 'Pick the cards to throw away';
+      this.previewText.text = 'Click cards (not Heat or Stress), then press "Throw away". Changed your mind? You don\'t have to discard.';
+      const done = await new Promise<boolean>((resolve) =>
+        this.setButtons([
+          { label: 'Throw away', primary: true, onClick: () => resolve(true) },
+          { label: 'Changed my mind', onClick: () => resolve(false) },
+        ]),
+      );
+      if (done) break;
+      this.selected = [];
+      void this.sync();
+    }
     this.mode = 'idle';
     const ids = [...this.selected];
     this.selected = [];
@@ -326,12 +467,15 @@ export class Playmat extends Container {
   }
 
   private pickGear(gear: number): void {
-    if (this.mode !== 'plan' || !this.car) return;
+    if ((this.mode !== 'plan' && this.mode !== 'gear') || !this.car) return;
     if (!this.race.gearOptions(this.car).some((o) => o.gear === gear)) return;
     this.pickedGear = gear;
     while (this.selected.length > gear) this.selected.pop();
     void this.shifter.moveTo(gear);
-    this.updatePlanText();
+    if (this.mode === 'gear') {
+      this.gearPicker.setPicked(gear);
+      this.updateGearText();
+    } else this.updatePlanText();
     void this.sync();
   }
 
@@ -358,7 +502,7 @@ export class Playmat extends Container {
     const car = this.car!;
     const option = this.race.gearOptions(car).find((o) => o.gear === this.pickedGear);
     const need = this.pickedGear - this.selected.length;
-    this.promptText.text = need > 0 ? `Gear ${this.pickedGear}: pick ${need} more card${need > 1 ? 's' : ''}` : `Gear ${this.pickedGear}: ready. Press Go!`;
+    this.promptText.text = need > 0 ? `Step 2: pick ${need} card${need > 1 ? 's' : ''}` : `Gear ${this.pickedGear}: ready. Press Go!`;
     const cards = car.hand.filter((c) => this.selected.includes(c.id));
     const preview = this.previewOf(car, cards, option?.heatCost ?? 0);
     const lines: string[] = [];

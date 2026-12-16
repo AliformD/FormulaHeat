@@ -22,10 +22,18 @@ export class GearShifter extends Container {
   constructor() {
     super();
     const plate = new Graphics();
-    plate.roundRect(-62, -84, 124, 168, 16).fill(0x14181d).stroke({ width: 2, color: 0x2c333c });
-    // The H gate.
+    // A brushed-metal plate with a bevel and a carbon-look inner panel.
+    plate.roundRect(-64, -86, 128, 172, 18).fill(0x0c0f13);
+    plate.roundRect(-62, -84, 124, 168, 16).fill(0x1c2229).stroke({ width: 2, color: 0x3a434e });
+    plate.roundRect(-54, -76, 108, 152, 12).fill(0x151a20);
+    for (let y = -70; y < 72; y += 8) plate.rect(-52, y, 104, 3).fill({ color: 0xffffff, alpha: 0.025 });
+    // Screws in the corners.
+    for (const [x, y] of [[-52, -74], [52, -74], [-52, 74], [52, 74]]) plate.circle(x, y, 3).fill(0x5a6370).circle(x, y, 1).fill(0x23292f);
+    // The H gate: a deep slot with a soft highlight.
     plate.moveTo(-30, -46).lineTo(-30, 46).moveTo(30, -46).lineTo(30, 46).moveTo(-30, 0).lineTo(30, 0);
-    plate.stroke({ width: 10, color: 0x0a0c0f, cap: 'round' });
+    plate.stroke({ width: 14, color: 0x05070a, cap: 'round' });
+    plate.moveTo(-30, -46).lineTo(-30, 46).moveTo(30, -46).lineTo(30, 46).moveTo(-30, 0).lineTo(30, 0);
+    plate.stroke({ width: 2, color: 0x2f3740, cap: 'round' });
     this.addChild(plate);
 
     for (let g = 1; g <= 4; g++) {
@@ -44,10 +52,13 @@ export class GearShifter extends Container {
     }
 
     const k = new Graphics();
-    k.circle(0, 0, 17).fill(theme.colors.accent);
-    k.circle(-4, -5, 6).fill({ color: 0xffffff, alpha: 0.35 });
+    // Chrome ring, orange top, shine.
+    k.circle(1, 3, 19).fill({ color: 0x000000, alpha: 0.45 });
+    k.circle(0, 0, 19).fill(0xc9d1da);
+    k.circle(0, 0, 16).fill(theme.colors.accent);
+    k.circle(0, 0, 16).stroke({ width: 2, color: 0xffb08a, alpha: 0.6 });
+    k.ellipse(-4, -7, 8, 4).fill({ color: 0xffffff, alpha: 0.4 });
     const kt = new Text({ text: '1', style: { fontFamily: theme.font, fontSize: 18, fontWeight: '900', fill: 0xffffff } });
-    kt.anchor.set(0.5);
     this.knob.addChild(k, kt);
     this.knob.position.set(SPOTS[1].x, SPOTS[1].y);
     this.addChild(this.knob);
