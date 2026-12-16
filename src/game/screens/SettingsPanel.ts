@@ -83,6 +83,7 @@ export class SettingsPanel extends Container {
     });
     full.position.set(x + 40, y + h - 90);
     const close = new Button({ label: 'Done', width: 200, height: 54, fontSize: 22, center: true, primary: true, onClick: () => {
+      sound.endMusicPreview();
       this.destroy({ children: true });
       onClose();
     } });
