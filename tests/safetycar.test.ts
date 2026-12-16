@@ -202,3 +202,25 @@ describe('crashes and the safety car', () => {
     expect(incidents).toBeGreaterThan(0);
   });
 });
+
+describe('safety car front row with cars in the pits', () => {
+  it('a car does not become the front row just because the leaders are in the pit lane', () => {
+    const track2: TrackData = { id: 'pit', name: 'Pit', spaces: 40, corners: [{ afterSpace: 20, speed: 9 }], pit: { entryAfterSpace: 36, exitSpace: 4 } };
+    const race = new Race({ track: track2, cars: ['A', 'B', 'C', 'D'], laps: 3, seed: 1, f1: { ...allF1, tires: false, ers: false, weather: false } });
+    race.cars.forEach((c, i) => {
+      c.distance = 34 - i * 4; // A 34, B 30, C 26, D 22
+      c.lane = 0;
+    });
+    race.neutral = { kind: 'sc', roundsLeft: 5, started: true, endAnnounced: false };
+    const [a, b, c, d] = race.cars;
+    // The two leaders are in the pit lane.
+    a.pitState = 'inPit';
+    a.distance = 36;
+    b.pitState = 'inPit';
+    b.distance = 36;
+    expect(race.raceOrder().slice(0, 2)).toEqual(expect.arrayContaining([a, b]));
+    expect(race.isFrontRow(c)).toBe(false);
+    expect(race.isFrontRow(d)).toBe(false);
+    expect(race.speedCap(c)).toBe(cfg.followerMaxSpaces);
+  });
+});

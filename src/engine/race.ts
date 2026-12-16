@@ -161,9 +161,21 @@ export class Race {
     return this.laps * this.track.spaces;
   }
 
+  /**
+   * Where a car counts as being in the race order. A car in the pit lane
+   * keeps its place until the cars behind it drive past the pit exit, so
+   * it counts as being at the pit exit (where it will come out).
+   */
+  trackPosition(car: CarState): number {
+    if (car.pitState === 'inPit' && this.track.pit) return this.pitExitDistance(car);
+    return car.distance;
+  }
+
   /** Cars still racing, leader first. On the same space, the racing line (lane 0) is ahead. */
   raceOrder(): CarState[] {
-    return this.cars.filter((c) => this.isRacing(c)).sort((a, b) => b.distance - a.distance || a.lane - b.lane);
+    return this.cars
+      .filter((c) => this.isRacing(c))
+      .sort((a, b) => this.trackPosition(b) - this.trackPosition(a) || (a.pitState === 'none' ? 0 : 1) - (b.pitState === 'none' ? 0 : 1) || a.lane - b.lane);
   }
 
   /** The turn info for a car this round. */
@@ -402,6 +414,7 @@ export class Race {
   /** Can this car boost right now? */
   canBoost(car: CarState): boolean {
     const turn = this.turns.get(car.id);
+    if (turn && turn.capLeft !== null && turn.capLeft <= 0) return false; // Safety car: can't go any further this turn.
     return !!turn && turn.step === 'react' && !turn.enteredPit && turn.boostsUsed < this.rules.boostsPerTurn && car.engine.length >= this.rules.boostHeatCost;
   }
 
@@ -429,6 +442,7 @@ export class Race {
   canSlipstream(car: CarState): boolean {
     const turn = this.turns.get(car.id);
     if (!turn || turn.step !== 'slipstream' || turn.slipstreamed || turn.enteredPit) return false;
+    if (turn.capLeft !== null && turn.capLeft <= 0) return false; // Safety car: no more spaces this turn.
     // Like the board game: slipstream can't carry you over the finish line.
     if (car.distance + this.slipstreamSpaces(car) >= this.finishDistance) return false;
     return this.cars.some(
@@ -466,6 +480,7 @@ export class Race {
     if (!this.f1.ers) return null;
     const turn = this.turns.get(car.id);
     if (!turn || turn.step !== 'corners' || turn.ersUsed || turn.enteredPit || car.pitState !== 'none') return null;
+    if (turn.capLeft !== null && turn.capLeft <= 0) return null; // Safety car: no more spaces this turn, don't waste the battery.
     const cfg = this.f1Config.ers;
     const afterCorner = cornersCrossed(this.track, turn.startDistance, car.distance).length > 0;
     const option = afterCorner ? cfg.spendAfterCorner : cfg.spendOther;
@@ -868,8 +883,10 @@ export class Race {
 
   /** Under the safety car: is this car in the front row (moves exactly the leader spaces)? */
   isFrontRow(car: CarState): boolean {
-    const order = this.raceOrder().filter((c) => c.pitState === 'none');
-    return order.indexOf(car) >= 0 && order.indexOf(car) < this.f1Config.safetyCar.frontRowCars;
+    // The real race order, cars in the pit lane included: a car doesn't
+    // become the leader just because the cars ahead of it are in the pits.
+    const i = this.raceOrder().indexOf(car);
+    return i >= 0 && i < this.f1Config.safetyCar.frontRowCars;
   }
 
   /** A crash, or a blowout the car can't limp home from. Its speed decides: safety car or red flag. */

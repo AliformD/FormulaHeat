@@ -1,7 +1,8 @@
 import { Container, Graphics } from 'pixi.js';
 import { createRng, type Rng } from '../../engine/random';
 import type { Scenery, TrackFile } from '../../engine/trackFile';
-import { besideTrack, TRACK_WIDTH, type TrackGeometry } from './trackGeometry';
+import { besideTrack, pathDistanceOfSpace, TRACK_WIDTH, type TrackGeometry } from './trackGeometry';
+import { drawLot, drawParkedCar, fanColors, townLots } from './cityLots';
 
 /**
  * Everything around the track that isn't the road: the ground, water,
@@ -285,25 +286,44 @@ export function drawSurroundings(file: TrackFile, geo: TrackGeometry, world: Box
   const rng = createRng(geo.spaces * 97 + 3);
   const pitSide = file.pit?.side === 'left' ? -1 : 1;
 
-  // Grandstands on the far side from the pits, with a coloured roof.
-  const roofColors = [0xff5a1f, 0x2f8cff, 0xf5c518, 0x2fbf71];
-  (scenery.grandstands ?? []).forEach((space, i) => {
-    const d = geo.spaceStarts[Math.min(geo.spaces - 1, space)] + geo.spaceLengths[Math.min(geo.spaces - 1, space)] / 2;
-    const p = besideTrack(geo, d, -pitSide, TRACK_WIDTH / 2 + 86);
-    placer.take(p.x, p.y, 40);
-    const stand = new Graphics();
-    const w = geo.spaceLengths[Math.min(geo.spaces - 1, space)] + 2;
-    stand.rect(-w / 2 + 6, -24, w, 54).fill({ color: 0x000000, alpha: 0.3 });
-    stand.rect(-w / 2, -26, w, 50).fill(0x59606b);
-    for (let row = 0; row < 4; row++) stand.rect(-w / 2 + 2, -18 + row * 10, w - 4, 6).fill(row % 2 ? 0x7a8390 : 0x8f99a6);
-    const fans = createRng(space * 31);
-    for (let k = 0; k < 22; k++) {
-      stand.circle(-w / 2 + 3 + fans.next() * (w - 6), -18 + fans.next() * 38, 1.8).fill([0xff5a1f, 0x2f8cff, 0xf5c518, 0xffffff][k % 4]);
+  // Keep the pit lane and garages clear of trees and buildings.
+  if (file.pit) {
+    let from = pathDistanceOfSpace(geo, file.pit.entryAfterSpace + 1);
+    let to = pathDistanceOfSpace(geo, file.pit.exitSpace);
+    if (to <= from) to += geo.length;
+    for (let d = from; d <= to; d += 30) {
+      const p = besideTrack(geo, d % geo.length, pitSide, TRACK_WIDTH / 2 + 90);
+      placer.take(p.x, p.y, 62);
     }
-    // Roof over the back rows (away from the track).
-    const back = -pitSide > 0 ? 1 : -1;
-    stand.rect(-w / 2, back > 0 ? 14 : -30, w, 16).fill(roofColors[i % roofColors.length]);
-    stand.rect(-w / 2, back > 0 ? 14 : -30, w, 3).fill({ color: 0xffffff, alpha: 0.35 });
+  }
+
+  // Grandstands: the ones the track file asks for, plus stands on the outside
+  // of most corners and along the long straights, like a real circuit.
+  const stands: { d: number; side: number; away: number; len: number }[] = [];
+  for (const space of scenery.grandstands ?? []) {
+    const i = Math.min(geo.spaces - 1, space);
+    stands.push({ d: geo.spaceStarts[i] + geo.spaceLengths[i] / 2, side: -pitSide, away: TRACK_WIDTH / 2 + 86, len: geo.spaceLengths[i] + 2 });
+  }
+  let at = 0;
+  file.segments.forEach((seg, k) => {
+    const start = geo.pieceStarts[k];
+    const len = geo.pieceLengths[k];
+    if (seg.type === 'corner' && Math.abs(seg.turn) >= 30) {
+      // Outside of the corner, behind the gravel and tyre wall.
+      const outside = seg.turn > 0 ? -1 : 1;
+      stands.push({ d: start + len / 2, side: outside, away: TRACK_WIDTH / 2 + (seg.speed <= 5 ? 118 : 84), len: Math.min(150, Math.max(70, len * 0.7)) });
+    } else if (seg.type === 'straight' && seg.spaces >= 7 && k !== 0) {
+      stands.push({ d: start + len * 0.5, side: -pitSide, away: TRACK_WIDTH / 2 + 80, len: Math.min(170, len * 0.45) });
+    }
+    at += seg.spaces;
+  });
+  stands.forEach((st, i) => {
+    const p = besideTrack(geo, st.d, st.side, st.away);
+    const r = st.len / 2;
+    // Skip a stand that would sit on the track, the pits or another stand.
+    if (!placer.free(p.x, p.y, Math.min(r, 34), st.away - 38)) return;
+    placer.take(p.x, p.y, r);
+    const stand = drawGrandstand(st.len, st.side > 0 ? 1 : -1, createRng(geo.spaces * 7 + i * 131), i);
     stand.position.set(p.x, p.y);
     stand.rotation = p.angle;
     layer.addChild(stand);
@@ -320,11 +340,69 @@ export function drawSurroundings(file: TrackFile, geo: TrackGeometry, world: Box
     return null;
   };
 
-  // Buildings: city tracks get a skyline of rooftops.
-  const buildingCount = scenery.buildings ?? (ground === 'city' ? 30 : 0);
+  // City tracks: the blocks between the streets are filled with houses,
+  // flats, shops, gas stations, hospitals, schools and parks.
+  if (ground === 'city') {
+    const step = 280;
+    const size = step - 44 - 12;
+    const cells: { x: number; y: number }[] = [];
+    for (let x = Math.floor((world.x - 300) / step) * step + step / 2; x < world.x + world.width + 300; x += step) {
+      for (let y = Math.floor((world.y - 300) / step) * step + step / 2; y < world.y + world.height + 300; y += step) {
+        if (placer.free(x, y, size * 0.62, 60)) cells.push({ x, y });
+      }
+    }
+    const kinds = townLots(cells.length, rng);
+    cells.forEach((c, i) => {
+      placer.take(c.x, c.y, size * 0.72);
+      const lot = drawLot(kinds[i], size, rng);
+      lot.position.set(c.x, c.y);
+      layer.addChild(lot);
+    });
+  }
+
+  // Other tracks get a small town in one empty spot near the circuit.
+  if (ground !== 'city') {
+    const town = findTownSpot(placer, geo, world);
+    if (town) {
+      const block = 150;
+      const street = 30;
+      const step = block + street;
+      const n = Math.max(2, Math.min(4, Math.floor((town.r * 2) / step)));
+      const half = (n * step) / 2;
+      const roads = new Graphics();
+      const color = ground === 'snow' ? 0x6f7882 : 0x2c3036;
+      for (let k = 0; k <= n; k++) {
+        const o = -half + k * step - street / 2;
+        roads.rect(town.x - half - street, town.y + o, n * step + street, street).fill(color);
+        roads.rect(town.x + o, town.y - half - street, street, n * step + street).fill(color);
+        roads.rect(town.x - half - street, town.y + o + street / 2 - 1, n * step + street, 2).fill({ color: 0xffffff, alpha: 0.25 });
+        roads.rect(town.x + o + street / 2 - 1, town.y - half - street, 2, n * step + street).fill({ color: 0xffffff, alpha: 0.25 });
+      }
+      const slots: { x: number; y: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const x = town.x - half + i * step + step / 2;
+          const y = town.y - half + j * step + step / 2;
+          if (placer.free(x, y, block * 0.7, 70)) slots.push({ x, y });
+        }
+      }
+      if (slots.length >= 3) {
+        layer.addChild(roads);
+        const kinds = townLots(slots.length, rng);
+        slots.forEach((c, i) => {
+          placer.take(c.x, c.y, block * 0.75);
+          const lot = drawLot(kinds[i], block, rng);
+          lot.position.set(c.x, c.y);
+          layer.addChild(lot);
+        });
+      } else roads.destroy();
+    }
+  }
+
+  // Extra buildings some tracks ask for (rooftops lined up with the track).
+  const buildingCount = ground === 'city' ? 0 : (scenery.buildings ?? 0);
   const buildings = new Graphics();
   const roofs = [0x4a5059, 0x5d636d, 0x6e675c, 0x3e4652, 0x7a7f88, 0x58524a];
-  const neon = [0xff3fa4, 0x39d0ff, 0xb46bff, 0xf5c518];
   for (let i = 0; i < buildingCount; i++) {
     const w = 60 + rng.next() * 110;
     const h = 50 + rng.next() * 90;
@@ -337,25 +415,7 @@ export function drawSurroundings(file: TrackFile, geo: TrackGeometry, world: Box
     b.rect(-w / 2 + tall, -h / 2 + tall, w, h).fill({ color: 0x000000, alpha: 0.35 });
     b.rect(-w / 2, -h / 2, w, h).fill(roofs[Math.floor(rng.next() * roofs.length)]);
     b.rect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10).stroke({ width: 2, color: 0xffffff, alpha: 0.12 });
-    const kind = rng.next();
-    if (kind < 0.15 && w > 100 && h > 90) {
-      // Helipad.
-      b.circle(0, 0, 26).fill(0x2f343b).stroke({ width: 3, color: 0xf5c518 });
-      b.rect(-9, -12, 4, 24).fill(0xffffff);
-      b.rect(5, -12, 4, 24).fill(0xffffff);
-      b.rect(-9, -2, 18, 4).fill(0xffffff);
-    } else if (kind < 0.35) {
-      // Roof garden.
-      b.rect(-w / 4, -h / 4, w / 2, h / 2).fill(0x3d7a45);
-      b.circle(-w / 8, 0, 7).fill(0x4f9a52);
-      b.circle(w / 8, -h / 10, 6).fill(0x4f9a52);
-    } else {
-      // Air-con boxes.
-      for (let k = 0; k < 3; k++) b.rect(-w / 2 + 10 + rng.next() * (w - 34), -h / 2 + 10 + rng.next() * (h - 32), 14, 12).fill(0x9aa1ab);
-    }
-    if (ground === 'city' && rng.next() < 0.35) {
-      b.rect(-w / 2, -h / 2, w, h).stroke({ width: 3, color: neon[Math.floor(rng.next() * neon.length)], alpha: 0.85 });
-    }
+    for (let k = 0; k < 3; k++) b.rect(-w / 2 + 10 + rng.next() * (w - 34), -h / 2 + 10 + rng.next() * (h - 32), 14, 12).fill(0x9aa1ab);
     b.position.set(at.x, at.y);
     b.rotation = placer.nearestAngle(at.x, at.y);
     buildings.addChild(b);
@@ -364,21 +424,11 @@ export function drawSurroundings(file: TrackFile, geo: TrackGeometry, world: Box
 
   // Car parks (and a campsite on grass tracks): fans have to get here somehow.
   if (ground !== 'city') {
-    const carColors = [0xe63946, 0x2f8cff, 0xf1f1f1, 0x222222, 0xf5c518, 0x8d99ae, 0x2fbf71];
     for (let lot = 0; lot < 2; lot++) {
       const at = spot(170, 600, 130);
       if (!at) break;
       placer.take(at.x, at.y, 130);
-      const p = new Graphics();
-      p.roundRect(-110, -70, 220, 140, 10).fill(ground === 'snow' ? 0x8e98a3 : 0x4a4f57);
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 10; col++) {
-          const x = -100 + col * 20;
-          const y = -60 + row * 44;
-          p.rect(x, y, 1.5, 34).fill({ color: 0xffffff, alpha: 0.5 });
-          if (rng.next() < 0.7) p.roundRect(x + 4, y + 5, 12, 24, 3).fill(carColors[Math.floor(rng.next() * carColors.length)]);
-        }
-      }
+      const p = drawCarPark(ground, rng);
       p.position.set(at.x, at.y);
       p.rotation = placer.nearestAngle(at.x, at.y);
       layer.addChild(p);
@@ -405,10 +455,11 @@ export function drawSurroundings(file: TrackFile, geo: TrackGeometry, world: Box
   // Trees, in little clumps.
   const style = scenery.treeStyle ?? (ground === 'desert' ? 'palm' : ground === 'snow' ? 'pine' : 'leafy');
   const trees = new Graphics();
-  const total = scenery.trees ?? 0;
+  // Grass, forest and snow tracks get a lot more trees (forests around the circuit).
+  const total = Math.round((scenery.trees ?? 0) * (ground === 'grass' || ground === 'snow' ? 2.2 : 1.3));
   let placed = 0;
   for (let clump = 0; placed < total && clump < total * 4; clump++) {
-    const center = spot(120, 900, 20);
+    const center = spot(120, clump % 3 === 0 ? 1500 : 900, 20);
     if (!center) continue;
     const size = 1 + Math.floor(rng.next() * 4);
     for (let k = 0; k < size && placed < total; k++) {
@@ -456,4 +507,94 @@ function drawTree(g: Graphics, style: NonNullable<Scenery['treeStyle']>, x: numb
     g.circle(x - r * 0.25, y - r * 0.2, r * 0.75).fill(mid);
     g.circle(x - r * 0.35, y - r * 0.35, r * 0.4).fill({ color: light, alpha: 0.8 });
   }
+}
+
+/** The biggest empty spot near the track for a small town, or null. */
+function findTownSpot(placer: Placer, geo: TrackGeometry, world: Box): { x: number; y: number; r: number } | null {
+  const b = geo.bounds;
+  let best: { x: number; y: number; r: number } | null = null;
+  for (let x = b.minX - 500; x <= b.maxX + 500; x += 80) {
+    for (let y = b.minY - 500; y <= b.maxY + 500; y += 80) {
+      if (x < world.x - 200 || y < world.y - 200 || x > world.x + world.width + 200 || y > world.y + world.height + 200) continue;
+      const d = placer.trackDistance(x, y);
+      const r = Math.min(d - 140, 400);
+      if (r < 190 || !placer.free(x, y, r * 0.6, 60)) continue;
+      if (!best || r > best.r) best = { x, y, r };
+    }
+  }
+  return best;
+}
+
+/** A grandstand: concrete steps, seats, fans in team colours, flags and a roof. */
+function drawGrandstand(len: number, back: number, rng: Rng, index: number): Graphics {
+  const g = new Graphics();
+  const w = len;
+  const depth = 54;
+  const y0 = -depth / 2;
+  // Shadow and concrete frame.
+  g.rect(-w / 2 + 7, y0 + 7 * back, w, depth).fill({ color: 0x000000, alpha: 0.32 });
+  g.rect(-w / 2, y0, w, depth).fill(0x4d545e);
+  // Rows of seats, front (near the track) to back.
+  const rows = 5;
+  const rowH = (depth - 16) / rows;
+  const seat = [0x2f6fb0, 0xd8342a, 0x3a3f47, 0x2e8b57][index % 4];
+  for (let r = 0; r < rows; r++) {
+    const y = back > 0 ? y0 + 3 + r * rowH : y0 + depth - 13 - (r + 1) * rowH;
+    g.rect(-w / 2 + 3, y, w - 6, rowH - 2).fill(r % 2 ? seat : (seat & 0xfefefe) >> 1);
+    // Fans: a shirt (team colour) and a head.
+    for (let x = -w / 2 + 6; x < w / 2 - 4; x += 5.5) {
+      if (rng.next() < 0.22) continue;
+      const fy = y + rowH / 2 - 1;
+      g.circle(x, fy, 2.2).fill(fanColors[Math.floor(rng.next() * fanColors.length)]);
+      g.circle(x, fy - 1.4, 1.1).fill([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac][Math.floor(rng.next() * 4)]);
+    }
+  }
+  // Flags waving at the front.
+  for (let x = -w / 2 + 10; x < w / 2 - 6; x += 26) {
+    const fy = back > 0 ? y0 + 2 : y0 + depth - 2;
+    const c = fanColors[Math.floor(rng.next() * 10)];
+    g.poly([x, fy, x + 9, fy - 3 * back, x, fy - 7 * back]).fill(c);
+  }
+  // Roof over the back rows, with pillars.
+  const roofY = back > 0 ? y0 + depth - 14 : y0;
+  g.rect(-w / 2 - 2, roofY, w + 4, 14).fill([0xff5a1f, 0x2f8cff, 0xf5c518, 0x2fbf71, 0xe9edf2][index % 5]);
+  g.rect(-w / 2 - 2, roofY + (back > 0 ? 0 : 11), w + 4, 3).fill({ color: 0xffffff, alpha: 0.4 });
+  for (let x = -w / 2 + 12; x < w / 2; x += 30) g.rect(x - 1, roofY + 3, 2, 8).fill({ color: 0x000000, alpha: 0.35 });
+  // Big screen on long stands.
+  if (w > 120) {
+    const sy = back > 0 ? y0 + depth + 4 : y0 - 16;
+    g.rect(-18, sy, 36, 12).fill(0x111418).stroke({ width: 1.5, color: 0x8c96a3 });
+    g.rect(-15, sy + 2, 30, 8).fill({ color: 0x39d0ff, alpha: 0.6 });
+  }
+  return g;
+}
+
+/** A car park: lines, parked cars with windscreens, lamps, a hedge and a ticket booth. */
+function drawCarPark(ground: Ground, rng: Rng): Graphics {
+  const p = new Graphics();
+  const carColors = [0xe63946, 0x2f8cff, 0xf1f1f1, 0x222222, 0xf5c518, 0x8d99ae, 0x2fbf71];
+  // Hedge border.
+  p.roundRect(-118, -78, 236, 156, 14).fill(ground === 'snow' ? 0x9fb0a6 : 0x2d6b36);
+  p.roundRect(-110, -70, 220, 140, 10).fill(ground === 'snow' ? 0x8e98a3 : 0x4a4f57);
+  // Driving lane down the middle and an entrance.
+  p.rect(-110, -8, 220, 16).fill({ color: 0x000000, alpha: 0.12 });
+  for (let x = -100; x < 100; x += 20) p.rect(x, -1, 10, 2).fill({ color: 0xf5c518, alpha: 0.7 });
+  p.rect(98, -10, 20, 20).fill(ground === 'snow' ? 0x8e98a3 : 0x4a4f57);
+  p.rect(84, -24, 12, 12).fill(0xd9dde2).stroke({ width: 1, color: 0x6d737c });
+  for (const row of [-1, 1]) {
+    for (let col = 0; col < 10; col++) {
+      const x = -100 + col * 20;
+      const y = row < 0 ? -64 : 12;
+      p.rect(x, y, 1.5, 52).fill({ color: 0xffffff, alpha: 0.5 });
+      for (const yy of [y + 13, y + 39]) if (rng.next() < 0.72) drawParkedCar(p, x + 10, yy, carColors[Math.floor(rng.next() * carColors.length)]);
+    }
+  }
+  // Lamp posts with a soft glow.
+  for (const [x, y] of [[-110, -70], [110, -70], [-110, 70], [110, 70], [0, -70], [0, 70]]) {
+    p.circle(x, y, 10).fill({ color: 0xfff2b3, alpha: 0.15 });
+    p.circle(x, y, 3).fill(0xfff2b3);
+  }
+  // A few fans walking to the track.
+  for (let k = 0; k < 8; k++) p.circle(-100 + rng.next() * 200, -4 + rng.next() * 8, 2).fill(fanColors[Math.floor(rng.next() * fanColors.length)]);
+  return p;
 }

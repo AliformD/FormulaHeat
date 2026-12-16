@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { trackDataFromFile, type TrackFile } from '../../engine/trackFile';
 import type { TrackData } from '../../engine/track';
-import { theme } from '../theme';
+import { carColors, theme } from '../theme';
 import { findCrossings, hasHeight, heightAt, stretch } from './elevation';
 import { drawBackdrop, drawCornerRunoff, drawSurroundings, groundColors } from './scenery';
 import {
@@ -427,23 +427,67 @@ export class TrackView extends Container {
     inner.stroke({ width: 34, color: 0x3a3f47, join: 'round', cap: 'round' });
     layer.addChild(inner);
 
-    // Pit boxes and the garage building along the straight part.
+    // Pit boxes and team garages along the straight part. Each team has a
+    // garage in its colour, with tyre stacks, crew and a painted box.
     const boxes = new Container();
     const building = new Container();
     const midFrom = from + ramp * 1.5;
     const midTo = to - ramp * 1.5;
-    for (let d = midFrom; d < midTo; d += 34) {
+    // The pit wall between the track and the pit lane, with a striped top.
+    const wall = new Graphics();
+    const wallSteps = Math.max(2, Math.ceil((midTo - midFrom) / 10));
+    for (let k = 0; k <= wallSteps; k++) {
+      const p = besideTrack(geo, midFrom + ((midTo - midFrom) * k) / wallSteps, side, away - 26);
+      if (k === 0) wall.moveTo(p.x, p.y);
+      else wall.lineTo(p.x, p.y);
+    }
+    wall.stroke({ width: 6, color: 0xd9dde2, cap: 'round' });
+    for (let d = midFrom; d < midTo; d += 24) {
+      const p = besideTrack(geo, d, side, away - 26);
+      wall.circle(p.x, p.y, 2).fill(0xe63946);
+    }
+    // Speed-limit line down the middle of the pit lane.
+    for (let d = midFrom; d < midTo; d += 22) {
+      const p = besideTrack(geo, d, side, away);
+      const dash = new Graphics().rect(-6, -1, 12, 2).fill({ color: 0xffffff, alpha: 0.35 });
+      dash.position.set(p.x, p.y);
+      dash.rotation = p.angle;
+      boxes.addChild(dash);
+    }
+    boxes.addChild(wall);
+    let team = 0;
+    for (let d = midFrom; d < midTo; d += 34, team++) {
+      const color = carColors[team % carColors.length];
       const p = besideTrack(geo, d, side, away + 22);
-      const b = new Graphics().rect(-14, -5, 28, 10).fill({ color: 0xffffff, alpha: 0.5 });
+      const b = new Graphics();
+      b.rect(-14, -6, 28, 12).fill({ color, alpha: 0.35 }).stroke({ width: 1.5, color: 0xffffff, alpha: 0.7 });
+      // Crew waiting in the box.
+      for (const [x, y] of [[-10, -4], [10, -4], [-10, 4], [10, 4]]) b.circle(x, y, 1.8).fill(color);
       b.position.set(p.x, p.y);
       b.rotation = p.angle;
       boxes.addChild(b);
-      const q = besideTrack(geo, d, side, away + 52);
-      const r = new Graphics().rect(-17, -16, 34, 32).fill(0x4a5059).stroke({ width: 2, color: 0x2b3036 });
+      const q = besideTrack(geo, d, side, away + 54);
+      const r = new Graphics();
+      // Garage: dark roof, team-colour door facing the pit lane, logo dot, tyre stack.
+      r.rect(-15, -16 + 4, 34, 32).fill({ color: 0x000000, alpha: 0.3 });
+      r.rect(-17, -16, 34, 32).fill(0x3e444d).stroke({ width: 2, color: 0x2b3036 });
+      r.rect(-17, side > 0 ? -16 : 12, 34, 4).fill(color);
+      r.circle(0, 0, 5).fill(color).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 });
+      for (let t = 0; t < 3; t++) r.circle(-12 + t * 5, side > 0 ? -21 : 21, 2.4).fill(0x1b1d21).stroke({ width: 1, color: 0x5a6370 });
       r.position.set(q.x, q.y);
       r.rotation = q.angle;
       building.addChild(r);
     }
+    // A long roof behind the garages (the paddock), with flags on top.
+    const roofSteps = Math.max(2, Math.ceil((midTo - midFrom) / 10));
+    const roofLine = new Graphics();
+    for (let k = 0; k <= roofSteps; k++) {
+      const p = besideTrack(geo, midFrom - 10 + ((midTo - midFrom + 20) * k) / roofSteps, side, away + 82);
+      if (k === 0) roofLine.moveTo(p.x, p.y);
+      else roofLine.lineTo(p.x, p.y);
+    }
+    roofLine.stroke({ width: 20, color: 0x59606b, cap: 'round' });
+    building.addChildAt(roofLine, 0);
     layer.addChild(boxes, building);
     layer.addChild(this.drawPitSigns(side));
     return layer;
