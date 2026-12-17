@@ -92,26 +92,25 @@ export class CarView extends Container {
   }
 
   /**
-   * Drive through the pit lane: in, stop at the pit box for the tire change
-   * (`stop` runs while the car sits in its box), then on to the pit exit
-   * lane, where it waits at spot `waitT` (0 to 1) to rejoin next turn.
+   * Drive down the pit lane to the pit box at spot `boxT` (0 to 1), and stop
+   * there for the tire change (`stop` runs while the car sits in its box).
+   * The car stays in the box: it waits there for a turn.
    */
-  async drivePitLane(waitT: number, stop: () => Promise<void>): Promise<void> {
+  async driveToPitBox(boxT: number, stop: () => Promise<void>): Promise<void> {
     if (!this.track.pitPose(0)) {
       await stop();
       return;
     }
     const start = this.pitT ?? 0;
-    if (start < 0.5) await this.followPit(start, 0.5, 900 * (0.5 - start) * 2 + 100);
+    if (start < boxT) await this.followPit(start, boxT, 900 * (boxT - start) * 2 + 100);
+    this.pitT = Math.max(start, boxT);
     await stop();
-    await this.followPit(0.5, waitT, 700);
-    this.pitT = waitT;
   }
 
-  /** Drive out of the pit exit lane onto the track, at the car's spot. */
+  /** Drive out of the pit lane onto the track, at the car's spot. */
   async leavePitLane(toDistance: number, toLane: number): Promise<void> {
     if (this.track.pitPose(0) && this.pitT !== null) {
-      await this.followPit(this.pitT, 1, 400);
+      await this.followPit(this.pitT, 1, 400 + 600 * (1 - this.pitT));
       const x = this.x;
       const y = this.y;
       const end = this.track.pose(toDistance, toLane);

@@ -127,6 +127,9 @@ export class Race {
         tireSets: { soft: sets, medium: sets - 1, hard: sets, inter: rainSets, wet: rainSets },
         pitStops: 0,
         pitState: 'none',
+        pitRequest: false,
+        pitShift: 0,
+        pitLane: 0,
         exitBoost: 0,
         ers: this.f1.ers ? this.f1Config.ers.start : 0,
         place: 0,
@@ -306,7 +309,8 @@ export class Race {
         spunOut: false,
         pitting: false,
         enteredPit: false,
-        step: skip ? 'done' : car.pitState === 'inPit' ? 'pit' : 'plan',
+        // In the pit box: this turn is the pit wait (no moving).
+        step: skip ? 'done' : car.pitState === 'inPit' ? 'wait' : 'plan',
       });
       if (skip) this.events.push({ type: 'skip', car: car.name, reason: 'in the pits' });
     }
@@ -316,6 +320,8 @@ export class Race {
   plan(car: CarState, gear: number, cardIds: number[], pit = false): void {
     const turn = this.expectStep(car, 'plan');
     if (pit && !this.canPit(car)) throw new Error(`${car.name} can't pit now.`);
+    // "Pit: YES" stays on until the car reaches the pit entry (or it is switched off).
+    car.pitRequest = pit;
     turn.pitting = pit;
     const option = this.gearOptions(car).find((o) => o.gear === gear);
     if (!option) throw new Error(`${car.name} can't shift from gear ${car.gear} to gear ${gear}.`);
@@ -367,13 +373,19 @@ export class Race {
     car.stats.speedTotal += speed;
     car.stats.turns++;
 
+    let move = speed;
     if (car.pitState === 'pitExit') {
-      // Drive out of the pit exit lane and back onto the track.
+      // Drive down the pit lane and back onto the track. The pit lane is a
+      // short cut along the main straight, but it isn't free: the first
+      // spaces of this move are spent driving down it.
+      const laneSpaces = car.pitLane;
+      car.pitLane = 0;
       car.pitState = 'none';
-      this.events.push({ type: 'pitRejoin', car: car.name, at: car.distance });
+      move = Math.max(0, speed - laneSpaces);
+      this.events.push({ type: 'pitRejoin', car: car.name, at: car.distance, laneSpaces });
     }
     const from = car.distance;
-    const blocked = this.moveCar(car, speed);
+    const blocked = this.moveCar(car, move);
     if (from === car.distance) this.findFreeSpot(car);
     this.events.push({ type: 'move', car: car.name, speed, from, to: car.distance, lane: car.lane, blocked });
 
@@ -543,7 +555,8 @@ export class Race {
     }
     if (turn.enteredPit && !turn.spunOut) this.checkPitLimit(car);
     if (this.f1.tires && car.tire.wear < this.f1Config.wear.blowoutBelow && car.pitState === 'none') this.blowout(car, turn.speed);
-    turn.step = 'discard';
+    // Made it into the pit lane (or limped in): pick the new tires now.
+    turn.step = car.pitState === 'inPit' ? 'pit' : 'discard';
   }
 
   /** Step 6: played cards go to the discard pile, and you may throw away cards from your hand. */
@@ -623,9 +636,9 @@ export class Race {
     for (const car of order) {
       if (this.turnOf(car).step === 'done' || !this.isRacing(car)) continue;
       const driver = this.driverOf(drivers, car);
-      if (this.turnOf(car).step === 'pit') {
-        const choice = driver.choosePit?.(this, car) ?? { compound: this.bestSetLeft(car), refreshDeck: false };
-        this.pitStop(car, choice.compound, choice.refreshDeck);
+      if (this.turnOf(car).step === 'wait') {
+        // Sitting in the pit box: no moving this turn.
+        this.pitWait(car);
         this.discard(car, driver.chooseDiscards(this, car));
         this.draw(car);
         continue;
@@ -637,6 +650,10 @@ export class Race {
       this.slipstream(car, this.canSlipstream(car) && driver.wantsSlipstream(this, car));
       if (this.canUseErs(car) && driver.wantsErs?.(this, car)) this.useErs(car);
       this.checkCorners(car);
+      if (this.turnOf(car).step === 'pit') {
+        const choice = driver.choosePit?.(this, car) ?? { compound: this.bestSetLeft(car), refreshDeck: false };
+        this.pitStop(car, choice.compound, choice.refreshDeck);
+      }
       this.discard(car, driver.chooseDiscards(this, car));
       this.draw(car);
     }
@@ -749,12 +766,13 @@ export class Race {
     this.incident(speed);
   }
 
-  /** Limp to the pit entry. The next turn is spent in the pits (a pit stop). */
+  /** Limp to the pit entry. New tires go on now, and the next turn is the pit wait. */
   protected limpToPits(car: CarState, away: number): void {
     car.distance += away;
     this.events.push({ type: 'limp', car: car.name, to: car.distance, lane: car.lane });
     if (this.f1.pits) {
       car.pitState = 'inPit';
+      car.pitRequest = false;
       return;
     }
     // No pit rules: just sit out a turn and get new tires.
@@ -824,9 +842,12 @@ export class Race {
   }
 
   /**
-   * The pit turn: new tires, and you may shuffle your discard pile back into
-   * your deck (Heat cards in it come back into the deck too). Then you drive
-   * out of the pit lane, back onto the track at the pit exit.
+   * The pit stop, straight after turning into the pit lane: new tires, and
+   * you may shuffle your discard pile back into your deck (Heat cards in it
+   * come back into the deck too). The car then sits in its pit box for one
+   * whole turn (see pitWait). The pit crew's luck moves the spot where it
+   * comes out a little: a great stop is 1 space further on, a slow or bad
+   * one a few spaces back.
    */
   pitStop(car: CarState, compound: Compound, refreshDeck: boolean): void {
     const turn = this.expectStep(car, 'pit');
@@ -843,14 +864,31 @@ export class Race {
     const roll = this.rng.next();
     const result = roll < crew.bad ? 'bad' : roll < crew.bad + crew.slow ? 'slow' : roll < crew.bad + crew.slow + crew.great ? 'great' : 'normal';
     const shift = result === 'great' ? crew.greatSpaces : result === 'slow' ? -crew.slowSpaces : result === 'bad' ? -crew.badSpaces : 0;
-    // Wait in the pit exit lane. Next turn the car drives out onto the track
-    // from here with its cards, so cars that pitted together spread out
-    // instead of all landing on the same space.
-    car.distance = this.pitExitDistance(car) + (this.pitExitExtra?.(car) ?? 0) + shift;
-    car.lane = 0;
-    car.pitState = 'pitExit';
+    car.pitShift = shift + (this.pitExitExtra?.(car) ?? 0);
+    car.pitState = 'inPit';
+    car.pitRequest = false;
     car.exitBoost = this.f1Config.tires[compound].pitExitBoost;
-    this.events.push({ type: 'pitStop', car: car.name, compound, refreshed: refreshDeck, to: car.distance, lane: car.lane, crew: result });
+    this.events.push({ type: 'pitStop', car: car.name, compound, refreshed: refreshDeck, to: this.pitExitDistance(car) + car.pitShift, lane: 0, crew: result });
+    turn.step = 'discard';
+  }
+
+  /**
+   * The pit wait: the turn after the pit stop, the car sits still in its
+   * pit box (no cards played, no moving). You may still throw away cards
+   * and draw. Next turn it drives out of the pit lane with its cards.
+   */
+  pitWait(car: CarState): void {
+    const turn = this.expectStep(car, 'wait');
+    // From now on the car counts as being where it will come out: the pit
+    // exit (moved by the crew's luck). The car itself still sits in its box,
+    // so its next move first has to cover the pit lane.
+    const exit = this.pitExitDistance(car);
+    car.pitLane = exit - car.distance;
+    car.distance = exit + car.pitShift;
+    car.lane = 0;
+    car.pitShift = 0;
+    car.pitState = 'pitExit';
+    this.events.push({ type: 'pitWait', car: car.name });
     turn.step = 'discard';
   }
 
@@ -1043,6 +1081,7 @@ export class Race {
         // Reached the pit entry. Any extra movement is wasted.
         car.distance += away;
         car.pitState = 'inPit';
+        car.pitRequest = false;
         turn.enteredPit = true;
         this.events.push({ type: 'pitEntry', car: car.name, to: car.distance, speed: turn.speed });
         return false;

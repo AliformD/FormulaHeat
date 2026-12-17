@@ -756,7 +756,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       case 'pitStop': {
         if (this.shouldFollow(view, view.distance, view.distance) || settings.camera === 'tv') this.camera.follow(() => view.position);
         const crew = event.crew ?? 'normal';
-        await view.drivePitLane(this.exitSlot(car), async () => {
+        await view.driveToPitBox(this.boxSlot(car), async () => {
           this.bubble(view, `${compoundNames[event.compound as Compound]} tires`, compoundColors[event.compound as Compound]);
           sound.play('pitGun');
           await wait(crew === 'great' ? 150 : 250);
@@ -772,11 +772,13 @@ export class RaceScreen extends Screen implements HumanSeat {
           await wait(450);
           if (event.refreshed) sound.play('shuffle');
         });
-        view.distance = event.to;
-        view.lane = event.lane;
         this.refreshStandings();
         break;
       }
+      case 'pitWait':
+        this.bubble(view, 'Pit wait', 0xf5c518);
+        await wait(500);
+        break;
       case 'pitRejoin':
         await view.leavePitLane(event.at, car.lane);
         break;
@@ -838,10 +840,11 @@ export class RaceScreen extends Screen implements HumanSeat {
 
   // ---------------------------------------------------------------------
 
-  /** A waiting spot in the pit exit lane, in a queue near the exit. */
-  private exitSlot(car: CarState): number {
-    const others = this.race.cars.filter((c) => c !== car && c.pitState === 'pitExit').length;
-    return Math.max(0.6, 0.93 - others * 0.07);
+  /** A pit box for this car (each car in the pits gets its own), from the middle of the pit lane on. */
+  private boxSlot(car: CarState): number {
+    const inPits = this.race.cars.filter((c) => c.pitState !== 'none' && !c.out);
+    const i = Math.max(0, inPits.indexOf(car));
+    return Math.min(0.9, 0.5 + i * 0.07);
   }
 
   /** A waiting spot in the pit lane, so cars in the pits don't sit on top of each other. */

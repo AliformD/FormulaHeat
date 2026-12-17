@@ -109,9 +109,11 @@ export function turnStep(e: RaceEvent): string {
     case 'pitLimit':
       return e.heatPaid > 0 ? `Pit limit: pays ${e.heatPaid} Heat` : 'Enters the pits at the limit';
     case 'pitStop':
-      return `Pit stop: ${e.compound} tires${e.refreshed ? ', fresh deck' : ''}${e.crew && e.crew !== 'normal' ? ` (${e.crew} stop)` : ''}`;
+      return `Pit stop: ${e.compound} tires${e.refreshed ? ', fresh deck' : ''}${e.crew && e.crew !== 'normal' ? ` (${e.crew} stop)` : ''}. Waits 1 turn`;
+    case 'pitWait':
+      return 'Waits in the pit box (no moving this turn)';
     case 'pitRejoin':
-      return 'Drives out of the pit lane';
+      return e.laneSpaces ? `Drives down the pit lane (uses ${e.laneSpaces} spaces) and out` : 'Drives out of the pit lane';
     case 'upgrade':
       return `Plays ${e.name}: ${e.text}`;
     case 'blowout':

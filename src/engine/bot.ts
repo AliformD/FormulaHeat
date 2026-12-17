@@ -111,7 +111,10 @@ export class Bot implements Driver {
         if (cap !== null) speed = Math.min(speed, cap);
         const cardHeat = Math.min(fx.payHeat, car.engine.length - option.heatCost);
         const engineLeft = car.engine.length - option.heatCost - cardHeat;
-        const reach = cap !== null ? Math.min(speed + extra, cap) : speed + extra;
+        let reach = cap !== null ? Math.min(speed + extra, cap) : speed + extra;
+        // Leaving the pits: the pit lane eats the start of the move, then the
+        // pit exit boost adds spaces (at the same speed for corners).
+        if (car.pitState === 'pitExit') reach = Math.max(0, reach - car.pitLane) + car.exitBoost;
         let cornerHeat = race.heatForCorners(car, car.distance, car.distance + reach, speed);
         if (fx.limitBonus > 0) cornerHeat = Math.max(0, cornerHeat - fx.limitBonus * cornersCrossed(race.track, car.distance, car.distance + reach).length);
 
@@ -171,9 +174,10 @@ export class Bot implements Driver {
     const cornerHeat = race.heatForCorners(car, car.distance, car.distance + entryAway, speed);
     const limitHeat = Math.max(0, speed - race.f1Config.pits.entrySpeed);
     const engineLeft = car.engine.length - shiftHeat - cornerHeat;
-    // Going into the pits counts as the move we wanted, plus the pit lane itself.
-    const pitLane = Math.max(0, race.pitExitDistance({ ...car, distance: car.distance + entryAway }) - (car.distance + entryAway));
-    let score = entryAway + pitLane * 0.5 + 6;
+    // Going into the pits counts as the move we wanted (plus a bonus: the
+    // stop has to happen some time). The pit lane itself is no short cut:
+    // driving down it uses up spaces of the move after the pit wait.
+    let score = entryAway + 8;
     score -= (shiftHeat + cornerHeat + limitHeat) * heatWeight;
     if (limitHeat > engineLeft) score -= spinPenalty;
     if (engineLeft < 0) score -= spinPenalty;
@@ -285,6 +289,11 @@ export class Bot implements Driver {
     const finish = race.finishDistance;
     const nextEntry = car.distance + away;
     if (nextEntry >= finish) return null;
+    // The pit lane runs past the finish line: a stop there is all cost (you
+    // would cross the line before the new tires do anything), unless the
+    // rules still need one from us.
+    const lastLap = race.pitExitDistance({ ...car, distance: nextEntry }) >= finish;
+    if (lastLap && race.requiredStops <= car.pitStops) return null;
     const room = car.tire.wear - race.f1Config.wear.blowoutBelow - 4;
     const lastsTo = (d: number) => this.wearNeed(race, car.tire.compound, this.cornersBetween(race, car.distance, d)) <= room;
 

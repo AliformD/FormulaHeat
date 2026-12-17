@@ -95,22 +95,16 @@ describe('pit stops', () => {
     expect(a.pitState).toBe('none');
   });
 
-  it('the pit turn: new tires, deck refresh, gear 1, out at the pit exit, then an exit boost', () => {
+  it('the pit stop: tires on entry, then a whole turn waiting in the pit box, then out down the pit lane', () => {
     const race = setup();
-    const a = race.cars[0];
+    const [a, b] = race.cars;
     a.distance = 10;
     a.gear = 2;
     a.tire = { compound: 'medium', wear: 30 };
     const cards = [speed(1), speed(1)];
     give(a, [...cards, speed(4)]);
     drive(race, a, 2, cards, true);
-    race.discard(a, []);
-    race.draw(a);
-    // Next round: the pit turn.
-    const b = race.cars[1];
-    race.turnOf(b).step = 'done';
-    race.endRound();
-    race.startRound();
+    // Turned in: the tires are picked straight away, in the same turn.
     expect(race.turnOf(a).step).toBe('pit');
     a.discard.push(speed(4), speed(4));
     race.pitStop(a, 'soft', true);
@@ -118,25 +112,129 @@ describe('pit stops', () => {
     expect(a.tireSets.soft).toBe(0);
     expect(a.discard).toHaveLength(0);
     expect(a.gear).toBe(1);
-    // Waits in the pit exit lane at space 2 on the next lap (give or take the crew's luck).
-    expect(a.pitState).toBe('pitExit');
-    expect([23, 22, 20, 18]).toContain(a.distance);
-    const waitAt = a.distance;
     expect(a.pitStops).toBe(1);
     expect(a.exitBoost).toBe(3);
+    expect(a.pitState).toBe('inPit');
+    expect(a.pitRequest).toBe(false);
+    expect(a.distance).toBe(12); // Sits in the pit box by the pit entry.
+    const shift = a.pitShift;
+    expect([1, 0, -2, -4]).toContain(shift);
     race.discard(a, []);
     race.draw(a);
     race.turnOf(b).step = 'done';
     race.endRound();
-    // The turn after: move + 3 boost spaces.
+
+    // Next round: the pit wait. No planning, no moving.
+    race.startRound();
+    expect(race.turnOf(a).step).toBe('wait');
+    race.pitWait(a);
+    // Now it counts as waiting at the pit exit (22, moved by the crew's luck),
+    // with the 10-space pit lane still to drive.
+    expect(a.distance).toBe(22 + shift);
+    expect(a.pitLane).toBe(10);
+    expect(a.pitState).toBe('pitExit');
+    expect(race.events.some((e) => e.type === 'pitWait')).toBe(true);
+    race.discard(a, []);
+    race.draw(a);
+    race.turnOf(b).step = 'done';
+    race.endRound();
+
+    // The turn after: play cards. The pit lane (12 -> 22, 10 spaces) uses up
+    // the first spaces of the move, then the exit boost adds 3.
     race.startRound();
     for (const c of race.cars) race.turnOf(c).hasAdrenaline = false;
-    const one = [speed(2)];
-    give(a, [...one, speed(3)]);
+    expect(race.turnOf(a).step).toBe('plan');
+    const fast = [speed(4), speed(4), speed(4)];
+    give(a, [...fast, speed(1)]);
+    a.gear = 3;
+    race.plan(a, 3, fast.map((c) => c.id));
+    race.reveal(a);
+    expect(a.pitState).toBe('none');
+    // speed 12 - 10 pit lane = 2, + 3 boost.
+    expect(a.distance).toBe(22 + shift + 2 + 3);
+    expect(race.events.some((e) => e.type === 'pitRejoin' && e.laneSpaces === 10)).toBe(true);
+  });
+
+  it('a short first move out of the pits just reaches the pit exit', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 22;
+    a.pitLane = 10;
+    a.pitState = 'pitExit';
+    a.exitBoost = 0;
+    const one = [speed(3)]; // Less than the 10-space pit lane.
+    give(a, [...one, speed(1)]);
+    a.gear = 1;
     race.plan(a, 1, one.map((c) => c.id));
     race.reveal(a);
     expect(a.pitState).toBe('none');
-    expect(a.distance).toBe(waitAt + 5);
+    expect(a.distance).toBe(22);
+  });
+
+  it('"Pit: YES" stays on: the car turns in on the first move that reaches the entry', () => {
+    const race = setup();
+    const [a, b] = race.cars;
+    a.distance = 2;
+    a.gear = 1;
+    const first = [speed(4)];
+    give(a, [...first, speed(1)]);
+    drive(race, a, 1, first, true);
+    expect(a.distance).toBe(6); // Too far away this turn: drives on.
+    expect(a.pitState).toBe('none');
+    expect(a.pitRequest).toBe(true); // Still on for next turn.
+    race.discard(a, []);
+    race.draw(a);
+    race.turnOf(b).step = 'done';
+    race.endRound();
+
+    race.startRound();
+    for (const c of race.cars) race.turnOf(c).hasAdrenaline = false;
+    // Passing the entry (12) with room to spare still turns in.
+    const second = [speed(4), speed(4)];
+    give(a, [...second, speed(1)]);
+    a.gear = 2;
+    drive(race, a, 2, second, a.pitRequest);
+    expect(a.distance).toBe(12);
+    expect(a.pitState).toBe('inPit');
+    expect(a.engine).toHaveLength(0); // Speed 8 at the pit limit 2: 6 Heat.
+    expect(race.turnOf(a).step).toBe('pit');
+  });
+
+  it('switching "Pit: YES" off again drives past the pits', () => {
+    const race = setup();
+    const a = race.cars[0];
+    a.distance = 10;
+    a.gear = 1;
+    a.pitRequest = true;
+    const cards = [speed(4)];
+    give(a, [...cards, speed(1)]);
+    drive(race, a, 1, cards, false);
+    expect(a.pitRequest).toBe(false);
+    expect(a.pitState).toBe('none');
+    expect(a.distance).toBe(14);
+  });
+
+  it('a blowout close to the pits: limp in, new tires straight away, then the pit wait', () => {
+    const race = setup();
+    const [a, b] = race.cars;
+    a.distance = 4;
+    a.gear = 1;
+    a.tire = { compound: 'soft', wear: 5.5 };
+    const cards = [speed(4)];
+    give(a, [...cards, speed(1)]);
+    drive(race, a, 1, cards); // 4 -> 8 over the corner: the tire pops 4 spaces from the entry.
+    expect(race.events.some((e) => e.type === 'limp')).toBe(true);
+    expect(a.distance).toBe(12);
+    expect(a.pitState).toBe('inPit');
+    expect(race.turnOf(a).step).toBe('pit');
+    race.pitStop(a, 'hard', false);
+    expect(a.tire).toEqual({ compound: 'hard', wear: 100 });
+    race.discard(a, []);
+    race.draw(a);
+    race.turnOf(b).step = 'done';
+    race.endRound();
+    race.startRound();
+    expect(race.turnOf(a).step).toBe('wait');
   });
 
   it("only cars with tire sets left can pit, and not after the finish", () => {
@@ -202,8 +300,9 @@ describe('pit stops', () => {
       const race = new Race({ track, cars: ['A'], laps: 3, seed, f1: withPits });
       const a = race.cars[0];
       a.distance = 12;
-      a.pitState = 'inPit';
       race.startRound();
+      a.pitState = 'inPit';
+      race.turnOf(a).step = 'pit';
       race.pitStop(a, 'soft', false);
       const e = race.events.find((x) => x.type === 'pitStop');
       if (e?.type === 'pitStop' && e.crew) counts[e.crew]++;
@@ -215,7 +314,7 @@ describe('pit stops', () => {
     expect(counts.bad).toBeLessThan(counts.slow);
   });
 
-  it('cars waiting in the pit exit lane are off the track: they block nobody', () => {
+  it('cars waiting in the pits are off the track: they block nobody', () => {
     const race = setup();
     const [a, b] = race.cars;
     a.pitState = 'pitExit';
@@ -235,17 +334,21 @@ describe('pit stops', () => {
     const [a, b] = race.cars;
     for (const c of [a, b]) {
       c.pitState = 'pitExit';
-      c.distance = 22;
+      c.distance = 22; // At the pit exit, with the 10-space pit lane to drive.
+      c.pitLane = 10;
       c.exitBoost = 0;
     }
     a.lane = 0;
     b.lane = 0;
-    const ca = [speed(4)];
-    const cb = [speed(2)];
+    // The pit lane is 10 spaces: 14 and 12 leave 4 and 2 spaces after the exit.
+    const ca = [speed(10), speed(4)];
+    const cb = [speed(10), speed(2)];
     give(a, [...ca, speed(1)]);
     give(b, [...cb, speed(1)]);
-    drive(race, a, 1, ca);
-    drive(race, b, 1, cb);
+    a.gear = 2;
+    b.gear = 2;
+    drive(race, a, 2, ca);
+    drive(race, b, 2, cb);
     expect(a.pitState).toBe('none');
     expect(b.pitState).toBe('none');
     expect(a.distance).toBe(26);
