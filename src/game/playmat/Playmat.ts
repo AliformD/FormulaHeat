@@ -14,7 +14,7 @@ import { ease, tween, wait } from '../anim/tween';
 import { CarStatus } from './CarStatus';
 import { SpeedGauge } from './SpeedGauge';
 import { nextCorner } from '../../engine/track';
-import { compoundNames, cornerWear } from '../../engine/f1';
+import { compoundNames } from '../../engine/f1';
 
 export const PLAYMAT_TOP = 590;
 
@@ -599,7 +599,7 @@ export class Playmat extends Container {
       // Most important first: if the text has to be cut, this line stays.
       if (preview.heat > 0) lines.unshift(preview.spinOut ? `⚠ Too fast! Corners cost ${preview.heat} Heat, you have ${car.engine.length - (option?.heatCost ?? 0)}: SPIN OUT.` : `Corners cost ${preview.heat} Heat.`);
       if (this.race.f1.tires && preview.corners.length > 0) {
-        const wear = preview.corners.reduce((s, c) => s + cornerWear(car.tire.compound, preview.speed, c.printed, this.race.f1Config, this.race.isWet(car)), 0);
+        const wear = preview.corners.reduce((s, c) => s + this.race.tireWear(car, preview.speed, c.printed), 0);
         const limits = preview.corners.map((c) => `${c.printed}→${c.limit}`).join(', ');
         lines.push(`Corner limit with ${compoundNames[car.tire.compound]}: ${limits}. Tires wear about ${Math.round(wear)}%.`);
       }

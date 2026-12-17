@@ -9,6 +9,7 @@ import { Weather, type WeatherMode, type WeatherState } from './weather';
 import {
   baseHeatOnly,
   cornerWear,
+  wearLapScale,
   defaultF1,
   rainSetsForRace,
   setsForRace,
@@ -542,7 +543,7 @@ export class Race {
       break;
     }
     if (turn.enteredPit && !turn.spunOut) this.checkPitLimit(car);
-    if (this.f1.tires && car.tire.wear < this.f1Config.wear.blowoutBelow && car.pitState === 'none') this.blowout(car, turn.speed);
+    if (this.f1.tires && !car.out && car.tire.wear < this.f1Config.wear.blowoutBelow && car.pitState === 'none') this.blowout(car, turn.speed);
     turn.step = 'discard';
   }
 
@@ -664,9 +665,19 @@ export class Race {
     return turn;
   }
 
+  /** How much each corner's wear is scaled on this track (fewer corners a lap = more wear per corner). */
+  get wearScale(): number {
+    return wearLapScale(this.track.corners.length, this.f1Config);
+  }
+
+  /** Tire wear (%) this car's tires would take for one corner at `speed`. */
+  tireWear(car: CarState, speed: number, printed: number, compound = car.tire.compound): number {
+    return cornerWear(compound, speed, printed, this.f1Config, this.isWet(car), this.wearScale);
+  }
+
   /** Wear the tires for one corner. */
   private wearTires(car: CarState, speed: number, printed: number): void {
-    const amount = cornerWear(car.tire.compound, speed, printed, this.f1Config, this.isWet(car)) * (this.turns.get(car.id)?.mods.wearFactor ?? 1);
+    const amount = this.tireWear(car, speed, printed) * (this.turns.get(car.id)?.mods.wearFactor ?? 1);
     car.tire.wear = Math.max(0, car.tire.wear - amount);
     this.events.push({ type: 'wear', car: car.name, amount, left: car.tire.wear });
   }

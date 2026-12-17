@@ -6,7 +6,7 @@ import { createRng, type Rng } from './random';
 import { cooldownForGear } from './rules';
 import { cornersCrossed, nextCorner } from './track';
 import { upgradeById, type UpgradeDef } from './upgrades';
-import { cornerWear, dryCompounds, type Compound } from './f1';
+import { dryCompounds, type Compound } from './f1';
 
 /**
  * Bots: computer drivers.
@@ -127,7 +127,7 @@ export class Bot implements Driver {
         // Low gears cool the engine down. Worth something if Heat is clogging the hand.
         score += Math.min(heatInHand, cooldownForGear(race.rules, option.gear)) * 1.2;
         if (this.profile.plansAhead && !mistake) score -= this.nextCornerRisk(race, car, option.gear, speed, engineLeft - cornerHeat);
-        if (race.f1.tires) score -= this.tireCost(race, car, speed, mistake);
+        if (race.f1.tires) score -= this.tireCost(race, car, speed, mistake, stressCount > 0 ? speed + stressCount * 1.5 : speed);
         if (race.f1.ers) score += this.ersChargeValue(race, car, option.gear);
         for (const check of Bot.planChecks) score += check.score(race, car, { gear: option.gear, speed }, this);
         // Small tie-breaker: keep the best cards for later.
@@ -191,12 +191,13 @@ export class Bot implements Driver {
   /**
    * Wear a bot expects to need for this many corners on this compound.
    * Bots (like people) often take corners a bit over the printed speed,
-   * so this counts more than the printed-speed wear. Pushers count more.
+   * so this counts more than the printed-speed wear. Pushers count more,
+   * and so do tires with a big corner bonus (a soft tempts you to push).
    */
   private wearNeed(race: Race, compound: Compound, corners: number): number {
     const cfg = race.f1Config;
-    const pace = 2 + this.profile.aggression * 0.8;
-    return corners * cfg.tires[compound].wearRate * cfg.wear.atFactor * pace;
+    const pace = 2 + this.profile.aggression * 0.8 + cfg.tires[compound].cornerBonus * 0.15;
+    return corners * cfg.tires[compound].wearRate * cfg.wear.atFactor * pace * race.wearScale;
   }
 
   /**
@@ -230,16 +231,22 @@ export class Bot implements Driver {
    * Tire thinking: wear costs a little (more for careful bots), and a
    * blowout far from the pits is a disaster.
    */
-  tireCost(race: Race, car: CarState, speed: number, mistake: boolean): number {
+  tireCost(race: Race, car: CarState, speed: number, mistake: boolean, worstSpeed = speed): number {
     const cfg = race.f1Config;
     let wear = 0;
     for (const x of cornersCrossed(race.track, car.distance, car.distance + speed)) {
-      wear += cornerWear(car.tire.compound, speed, x.corner.speed, cfg, race.isWet(car));
+      wear += race.tireWear(car, speed, x.corner.speed);
     }
-    const left = car.tire.wear - wear;
+    // Stress cards can come out high: check for a blowout at the worst likely speed.
+    let worstWear = wear;
+    if (worstSpeed > speed && !mistake) {
+      worstWear = 0;
+      for (const x of cornersCrossed(race.track, car.distance, car.distance + worstSpeed)) worstWear += race.tireWear(car, worstSpeed, x.corner.speed);
+    }
+    const left = car.tire.wear - Math.max(wear, worstWear);
     let cost = wear * this.wearWeight(race, car);
     // Even on a sloppy turn a bot sees a blowout coming; it just leaves less spare.
-    const spare = mistake ? 0 : 2 * cfg.tires[car.tire.compound].wearRate;
+    const spare = mistake ? 0 : 2 * cfg.tires[car.tire.compound].wearRate * race.wearScale;
     if (left < cfg.wear.blowoutBelow + spare) {
       const away = race.spacesToPitEntry(car);
       const canLimp = away !== null && away - speed <= cfg.wear.limpInSpaces && away - speed >= 0;
@@ -363,7 +370,7 @@ export class Bot implements Driver {
       // Extra tire wear from going faster through corners crossed (or close).
       let extra = 0;
       for (const x of cornersCrossed(race.track, turn.startDistance, reach)) {
-        extra += cornerWear(car.tire.compound, worstSpeed, x.corner.speed, race.f1Config) - cornerWear(car.tire.compound, turn.speed, x.corner.speed, race.f1Config);
+        extra += race.tireWear(car, worstSpeed, x.corner.speed) - race.tireWear(car, turn.speed, x.corner.speed);
       }
       if (extra * this.wearWeight(race, car) > 2.5) return false;
       if (car.tire.wear - extra < race.f1Config.wear.blowoutBelow + 2) return false;
@@ -392,7 +399,7 @@ export class Bot implements Driver {
     if (extraHeat > 0 && (extraHeat * this.heatWeight > option.spaces || race.heatForCorners(car, turn.startDistance, reach, turn.speed) > car.engine.length)) return false;
     if (race.f1.tires) {
       let wear = 0;
-      for (const x of cornersCrossed(race.track, car.distance, reach)) wear += cornerWear(car.tire.compound, turn.speed, x.corner.speed, race.f1Config, race.isWet(car));
+      for (const x of cornersCrossed(race.track, car.distance, reach)) wear += race.tireWear(car, turn.speed, x.corner.speed);
       if (car.tire.wear - wear < race.f1Config.wear.blowoutBelow + 2) return false;
     }
     const cfg = race.f1Config.ers;
