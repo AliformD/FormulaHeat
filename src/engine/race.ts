@@ -185,6 +185,11 @@ export class Race {
     return turn;
   }
 
+  /** The turn info for a car this round, or undefined between rounds. */
+  turnIfAny(car: CarState): TurnInfo | undefined {
+    return this.turns.get(car.id);
+  }
+
   /** The lap a car is on (1 = first lap). */
   lapOf(car: CarState): number {
     return Math.min(this.laps, Math.max(1, Math.floor(car.distance / this.track.spaces) + 1));

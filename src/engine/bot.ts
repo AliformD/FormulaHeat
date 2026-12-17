@@ -469,9 +469,9 @@ export function pickSets(cards: readonly Card[], count: number): Card[][] {
 }
 
 /**
- * What the weather will mostly be over the next `ahead` rounds: 'dry',
- * 'light' or 'heavy'. "Mostly" = at least 2 of the 3 sectors wet, on most
- * of those rounds.
+ * What the weather report says it will mostly be over the next `ahead`
+ * rounds: 'dry', 'light' or 'heavy'. Bots read the same report as players
+ * (exact radar for 2 rounds, rough estimates after that), so they don't peek.
  */
 export function rainAhead(race: Race, ahead: number): 'dry' | 'light' | 'heavy' {
   const w = race.weather;
@@ -480,10 +480,9 @@ export function rainAhead(race: Race, ahead: number): 'dry' | 'light' | 'heavy' 
   let wet = 0;
   let heavy = 0;
   for (let r = start; r <= start + ahead; r++) {
-    if (w.wetSectors(r) >= 2) wet++;
-    let h = 0;
-    for (let s = 0; s < 3; s++) if (w.at(r, s) === 'heavy') h++;
-    if (h >= 2) heavy++;
+    const e = w.expected(start, r);
+    if (e === 'light' || e === 'heavy') wet++;
+    if (e === 'heavy') heavy++;
   }
   const rounds = ahead + 1;
   if (wet * 2 < rounds) return 'dry';

@@ -130,3 +130,81 @@ describe('weather', () => {
     }
   });
 });
+
+describe('weather spells and the weather report', () => {
+  const modes: WeatherMode[] = ['changeable', 'wet', 'wild'];
+
+  it('rain comes in long spells, not quick flip-flops (showers are rare)', () => {
+    const roundsPerLap = Math.max(4, Math.round(track.spaces / 7));
+    let spells = 0;
+    let showers = 0;
+    for (const mode of modes) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const w = new Weather(track, 3, mode, seed);
+        for (const sp of w.spells) {
+          if (sp.state === 'snow') continue;
+          spells++;
+          if (sp.shower) showers++;
+          else expect(sp.length).toBeGreaterThanOrEqual(Math.min(8, roundsPerLap));
+        }
+      }
+    }
+    expect(spells).toBeGreaterThan(150);
+    expect(showers / spells).toBeLessThan(0.2);
+  });
+
+  it('the forecast is close to what really happens, but not exact', () => {
+    let exact = 0;
+    let total = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const w = new Weather(track, 3, 'changeable', seed);
+      for (const sp of w.spells) {
+        total++;
+        expect(Math.abs(sp.start - sp.fcStart)).toBeLessThanOrEqual(4);
+        expect(sp.length).toBeGreaterThanOrEqual(Math.floor(sp.fcLength * 0.55));
+        expect(sp.length).toBeLessThanOrEqual(Math.ceil(sp.fcLength * 1.35));
+        if (sp.start === sp.fcStart && sp.length === sp.fcLength) exact++;
+      }
+    }
+    expect(exact).toBeLessThan(total / 3);
+  });
+
+  it('the report gives rough numbers far away, and the radar is exact close up', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const w = new Weather(track, 3, 'changeable', seed);
+      const sp = w.spells[0];
+      if (!sp || sp.start < 6) continue;
+      const before = w.outlook(sp.start - 2, 99)[0];
+      expect(before.radar).toBe(true);
+      expect(before.startsIn).toBe(2);
+      expect(before.now).toBe(false);
+      const early = w.outlook(1, 99)[0];
+      expect(early.startsIn).toBe(Math.max(0, sp.fcStart - 1));
+      expect(early.lasts).toBe(sp.fcLength);
+      const during = w.outlook(sp.start, 99)[0];
+      expect(during.now).toBe(true);
+      expect(during.endsIn).toBe(Math.max(0, sp.fcStart + sp.fcLength - sp.start));
+      // After the spell it drops off the report.
+      const after = w.outlook(sp.start + sp.length + 2 * sp.stepOut + 1, 99);
+      expect(after.length).toBe(w.spells.length - 1);
+    }
+  });
+
+  it('far-away rain only shows as "possible later"', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const w = new Weather(track, 5, 'changeable', seed);
+      const sp = w.spells[0];
+      if (!sp || sp.fcStart < 10) continue;
+      expect(w.outlook(1, 4)[0].far).toBe(true);
+      expect(w.outlook(1, 99)[0].far).toBe(false);
+      return;
+    }
+  });
+
+  it('roughRounds rounds big numbers to 5s', async () => {
+    const { roughRounds } = await import('../src/engine/weather');
+    expect(roughRounds(6)).toBe('~6');
+    expect(roughRounds(23)).toBe('~25');
+    expect(roughRounds(28)).toBe('~30');
+  });
+});

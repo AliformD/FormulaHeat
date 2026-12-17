@@ -55,6 +55,7 @@ const pages: { title: string; lines: string[] }[] = [
       'Every car must pit at least once (or drops behind). Leaving the pits gives a boost: soft +3.',
       'ERS battery (10): charges each turn in low gears (gear 1 +3, gear 2 +1, gears 3-4 nothing). Right after a corner: 2 for +3 spaces.',
       'Weather: rain lowers corner limits (-2 light, -3 heavy). Rain tires cancel it. Snow stops the race.',
+      'Rain comes in long spells. The weather report gives rough numbers (it can be a few rounds off). The radar, 2 rounds ahead, is exact.',
       'Crash (6+ over a limit) = out. A crash, or a blowout too far from the pits, brings out the safety car.',
       'Safety car: 2 to 6 rounds (secret, you get a warning the round before it goes in). No overtaking.',
       'The front row moves 2 a turn, everyone else up to 5. Decks shuffle, gear 1, batteries full, no tire wear.',
