@@ -18,6 +18,17 @@ import {
   type F1Options,
 } from './f1';
 
+/** The longest race you can set up. Nothing breaks above this; it is just a sensible top. */
+export const MAX_LAPS = 99;
+
+/** Every lap count you can pick: 1 to MAX_LAPS. */
+export const lapChoices: readonly number[] = Array.from({ length: MAX_LAPS }, (_, i) => i + 1);
+
+/** Turn any number into a lap count we allow (a whole number from 1 to MAX_LAPS). */
+export function clampLaps(n: number): number {
+  return Number.isFinite(n) ? Math.min(MAX_LAPS, Math.max(1, Math.round(n))) : 2;
+}
+
 export interface RaceOptions {
   track: TrackData;
   /** Car names, in starting grid order (first = pole position). */
@@ -220,7 +231,10 @@ export class Race {
       if (this.f1.tires && car.tire.compound === 'wet') penalty -= w.rainTireCancel.wet;
       limit -= Math.max(0, penalty);
     }
-    return limit;
+    // Never below 1. At 0 or less, every move is too fast, so a car with an
+    // empty engine (no Heat to pay) spun out every turn, forever. Found in
+    // long rainy races.
+    return Math.max(1, limit);
   }
 
   /** The weather at a race distance right now. */
@@ -644,7 +658,7 @@ export class Race {
   }
 
   /** Plays rounds until every car has finished (or a safety limit is hit). */
-  playToEnd(drivers: Map<number, Driver>, maxRounds = 500): void {
+  playToEnd(drivers: Map<number, Driver>, maxRounds = this.roundLimit): void {
     while (!this.isOver && this.round < maxRounds) this.playRound(drivers);
   }
 
@@ -771,6 +785,15 @@ export class Race {
   /** Tire sets a car has left, of any kind. */
   setsLeft(car: CarState): number {
     return Object.values(car.tireSets).reduce((a, b) => a + b, 0);
+  }
+
+  /**
+   * A safety stop for bots-only races played in one go (tests, the balance
+   * simulator), so a stuck race can't loop forever. About 7 spaces a round is
+   * normal; this allows for races 4 times slower than that.
+   */
+  get roundLimit(): number {
+    return Math.max(500, Math.ceil((this.laps * this.track.spaces * 4) / 7));
   }
 
   /** May this car say "pit this turn"? */

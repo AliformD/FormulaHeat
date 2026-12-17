@@ -1,3 +1,4 @@
+import { lapChoices } from '../../engine/race';
 import { Graphics, Text } from 'pixi.js';
 import type { BotSkill } from '../../engine/bot';
 import { createChampionship, deleteSavedChampionship, loadChampionship, type ChampionshipKind } from '../../engine/championship';
@@ -41,7 +42,7 @@ export class ChampionshipSetupScreen extends Screen {
         this.races = n;
         this.refresh();
       }),
-      new Stepper('Laps per race', [1, 2, 3, 4, 5], this.laps, (n) => String(n), (n) => {
+      new Stepper('Laps per race', lapChoices, this.laps, (n) => String(n), (n) => {
         this.laps = n;
         this.refresh();
       }),

@@ -192,7 +192,7 @@ export class ChampionshipScreen extends Screen {
         game.show(
           new ResultsScreen(`${track.name}: results`, rows, [
             { label: last ? 'Final standings' : 'Continue', primary: true, onClick: (sc) => sc.game.show(new ChampionshipScreen(champ)) },
-          ]),
+          ], race.laps),
         );
       },
     };

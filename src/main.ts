@@ -2,6 +2,7 @@ import { Game } from './game/Game';
 import { TitleScreen } from './game/screens/TitleScreen';
 import { RaceScreen } from './game/screens/RaceScreen';
 import type { WeatherMode } from './engine/weather';
+import { clampLaps } from './engine/race';
 import { allTracks, defaultSetup } from './game/race/raceSetup';
 import { theme } from './game/theme';
 import { sound } from './game/audio/sound';
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
     const setup = defaultSetup();
     setup.humans = Array.from({ length: Number(params.get('humans') ?? 0) }, (_, i) => `Player ${i + 1}`);
     setup.bots = Number(params.get('bots') ?? 7);
-    setup.laps = Number(params.get('laps') ?? 2);
+    setup.laps = clampLaps(Number(params.get('laps') ?? 2));
     setup.weather = (params.get('weather') as WeatherMode | null) ?? 'changeable';
     setup.track = allTracks[Number(params.get('track') ?? 0)] ?? allTracks[0];
     const upgrades = params.get('upgrades');

@@ -1,3 +1,4 @@
+import { lapChoices } from '../../engine/race';
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Game } from '../Game';
 import {
@@ -241,7 +242,7 @@ export class TrackEditorScreen extends Screen {
     );
     open.position.set(0, 60);
 
-    const laps = new Stepper('Laps', [1, 2, 3, 4, 5], t.defaultLaps, (n) => String(n), (n) => this.change({ ...copyTrack(t), defaultLaps: n }), w);
+    const laps = new Stepper('Laps', lapChoices, t.defaultLaps, (n) => String(n), (n) => this.change({ ...copyTrack(t), defaultLaps: n }), w);
     laps.position.set(0, 120);
     const pitNow: PitChoice = t.pit ? t.pit.side : 'none';
     const pit = new Stepper<PitChoice>('Pit lane', ['right', 'left', 'none'], pitNow, (p) => (p === 'none' ? 'None' : `On the ${p}`), (p) => {

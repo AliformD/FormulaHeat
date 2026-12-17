@@ -6,7 +6,7 @@ import { Bot, makeProfile } from '../../engine/bot';
 import { allF1, baseHeatOnly } from '../../engine/f1';
 import { createRng } from '../../engine/random';
 import { describeEvent, type RaceEvent } from '../../engine/log';
-import { Race, type Driver } from '../../engine/race';
+import { MAX_LAPS, Race, type Driver } from '../../engine/race';
 import { botNames, results } from '../../engine/simulate';
 import { spaceOf, type TrackData } from '../../engine/track';
 import { carColors } from '../theme';
@@ -86,7 +86,7 @@ export class RaceLogPage {
         <div class="controls">
           <label>Track <select data-k="track">${tracks.map((t, i) => `<option value="${i}">${t.name} (${t.spaces} spaces)</option>`).join('')}</select></label>
           <label>Bots <input data-k="bots" type="number" min="2" max="20" value="6"></label>
-          <label>Laps <input data-k="laps" type="number" min="1" max="5" value="2"></label>
+          <label>Laps <input data-k="laps" type="number" min="1" max="99" value="2"></label>
           <label>Seed <input data-k="seed" type="number" min="1" value="1"></label>
           <label>Rules <select data-k="rules"><option value="f1">F1 rules</option><option value="base">Base board game</option></select></label>
           <button class="primary" data-k="run">Run race</button>
@@ -123,7 +123,7 @@ export class RaceLogPage {
   private run(): void {
     const track = tracks[Number((this.q('track') as HTMLSelectElement).value)];
     const bots = this.num('bots', 2, 20);
-    const laps = this.num('laps', 1, 5);
+    const laps = this.num('laps', 1, MAX_LAPS);
     const seed = this.num('seed', 1, 999999999);
 
     const f1 = (this.q('rules') as HTMLSelectElement).value === 'f1';

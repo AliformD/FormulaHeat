@@ -1,3 +1,4 @@
+import { lapChoices } from '../../engine/race';
 import { weatherModeNames, type WeatherMode } from '../../engine/weather';
 import { Container, Graphics, Text } from 'pixi.js';
 import { cleanName, pickNames } from '../../engine/names';
@@ -32,10 +33,16 @@ export class SetupScreen extends Screen {
     title.position.set(90, 50);
     this.addChild(title);
 
+    // Picking a track sets its usual lap count, so the Laps row shows it too.
+    const lapsRow = new Stepper('Laps', lapChoices, this.setup.laps, (n) => String(n), (n) => {
+      this.setup.laps = n;
+      this.refresh();
+    });
     const rows = [
       new Stepper('Track', allTracks, this.setup.track, (t) => t.name, (t) => {
         this.setup.track = t;
         this.setup.laps = t.defaultLaps;
+        lapsRow.select(t.defaultLaps);
         this.refresh();
       }),
       new Stepper<RaceSetup['rules']>('Rules', ['f1', 'base'], this.setup.rules, (r) => (r === 'f1' ? 'F1 (tires, pits, ERS...)' : 'Base board game'), (r) => {
@@ -46,10 +53,7 @@ export class SetupScreen extends Screen {
         this.setup.weather = w;
         this.refresh();
       }),
-      new Stepper('Laps', [1, 2, 3, 4, 5], this.setup.laps, (n) => String(n), (n) => {
-        this.setup.laps = n;
-        this.refresh();
-      }),
+      lapsRow,
       new Stepper('Human players', [0, 1, 2, 3, 4], 1, (n) => (n === 0 ? '0 (watch the bots)' : `${n} (hot seat)`), (n) => {
         const old = this.setup.humans;
         this.setup.humans = Array.from({ length: n }, (_, i) => old[i] ?? cleanName(`Player ${i + 1}`, [...old, ...this.botNames])!);

@@ -301,7 +301,12 @@ export class Bot implements Driver {
       const per = (finish - start) / (stopsLeft + 1);
       target = Math.min(finish - 2, start + per * lean);
     } else if (!lastsTo(finish)) {
-      target = car.distance;
+      // The tires won't last to the finish: stop at the LAST pit entry they
+      // can still reach (not the next one, or in a long race a bot would
+      // stop every single lap).
+      let entry = nextEntry;
+      while (entry + n < finish && lastsTo(entry + n)) entry += n;
+      return entry;
     }
     if (target === null) return null;
 

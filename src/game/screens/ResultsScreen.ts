@@ -2,6 +2,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { createCar } from '../draw/drawCar';
 import type { CarState } from '../../engine/car';
 import { bestLap, pointsFor } from '../../engine/points';
+import { MAX_LAPS } from '../../engine/race';
 import { sound } from '../audio/sound';
 import { newSeed, type RaceSetup } from '../race/raceSetup';
 import { theme } from '../theme';
@@ -44,6 +45,8 @@ export class ResultsScreen extends Screen {
     title: string,
     rows: ResultRow[],
     buttons: { label: string; primary?: boolean; onClick: (screen: ResultsScreen) => void }[],
+    /** How many laps the race was (used for the 99 lap "Marathon" award). */
+    laps = 0,
   ) {
     super();
     const c = theme.colors;
@@ -95,14 +98,48 @@ export class ResultsScreen extends Screen {
     });
 
     this.addChild(this.podium(rows));
-    // Confetti when a human player makes the podium.
-    this.confettiLeft = rows.some((r) => r.human && r.place >= 1 && r.place <= 3) ? 260 : 0;
+    // The Marathon award: someone (a player, if there are any) went the full 99 laps.
+    const players = rows.filter((r) => r.human);
+    const marathon = laps >= MAX_LAPS && (players.length ? players : rows).some((r) => r.place > 0);
+    if (marathon) this.addChild(this.marathonBadge(players.length > 0, 160 + buttons.length * 80 + 20));
+    // Confetti when a human player makes the podium (or wins the Marathon award).
+    this.confettiLeft = marathon || rows.some((r) => r.human && r.place >= 1 && r.place <= 3) ? 260 : 0;
     this.addChild(this.confetti);
   }
 
   private readonly confetti = new Container();
   private readonly bits: { g: Graphics; vx: number; vy: number; spin: number }[] = [];
   private confettiLeft = 0;
+
+  /** A gold award card for finishing a 99 lap race. Players' awards are counted and saved. */
+  private marathonBadge(player: boolean, y: number): Container {
+    let count = 0;
+    if (player) {
+      try {
+        count = Number(localStorage.getItem('formulaheat.marathon') ?? 0) + 1;
+        localStorage.setItem('formulaheat.marathon', String(count));
+      } catch {
+        // No saving (private browsing): the award still shows.
+      }
+    }
+    const box = new Container();
+    box.position.set(1200, y);
+    const bg = new Graphics().roundRect(0, 0, 300, count > 1 ? 160 : 125, 14).fill(0x2b2410).stroke({ width: 3, color: 0xf5c518 });
+    const head = new Text({ text: '🏆 MARATHON LEGEND', style: { fontFamily: theme.font, fontSize: 24, fontWeight: '900', fill: 0xf5c518 } });
+    head.anchor.set(0.5, 0);
+    head.position.set(150, 16);
+    const text = player
+      ? `You went the full 99 laps. Your arms must be tired!${count > 1 ? `\nMarathons finished: ${count}` : ''}`
+      : 'The full 99 laps, done. What a race.';
+    const body = new Text({
+      text,
+      style: { fontFamily: theme.font, fontSize: 18, fontWeight: '600', fill: theme.colors.text, wordWrap: true, wordWrapWidth: 260, align: 'center' },
+    });
+    body.anchor.set(0.5, 0);
+    body.position.set(150, 56);
+    box.addChild(bg, head, body);
+    return box;
+  }
 
   /** The top three on a podium, with their cars on top. */
   private podium(rows: ResultRow[]): Container {
