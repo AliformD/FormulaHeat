@@ -1,9 +1,9 @@
 {
   "_about": "Numbers for the F1 rules (tires, pits, ERS, weather, safety car). Many are proposed and will be tuned by the balance simulator. Change a number here to change the rule.",
   "tires": {
-    "soft":   { "cornerBonus": 4, "wearRate": 3.0, "pitExitBoost": 3 },
+    "soft":   { "cornerBonus": 4, "wearRate": 3.0, "overWearRelief": 1, "pitExitBoost": 3 },
     "medium": { "cornerBonus": 2, "wearRate": 2.0, "pitExitBoost": 2 },
-    "hard":   { "cornerBonus": 1, "wearRate": 1.2, "pitExitBoost": 1 },
+    "hard":   { "cornerBonus": 1, "wearRate": 0.6, "pitExitBoost": 1 },
     "inter":  { "cornerBonus": 0, "wearRate": 1.6, "pitExitBoost": 1 },
     "wet":    { "cornerBonus": 0, "wearRate": 1.4, "pitExitBoost": 0 }
   },
@@ -13,6 +13,11 @@
     "atFactor": 1.0,
     "overFactor": 1.0,
     "overPower": 1.5,
+    "_overWearRelief": "Per tire (in tires above): wear taken off for each point over the printed speed. Soft = 1, so pushing a soft is cheaper. Bigger = cheaper to push. It never goes below the wear at the printed speed.",
+    "_lapScale": "So a tire lasts about the same number of LAPS on every track: each corner's wear is multiplied by refCornersPerLap / (corners on the track), kept between minLapScale and maxLapScale. A 6-corner track wears 1.5x per corner (the most), a 15-corner track 0.6x. Set refCornersPerLap to 0 to switch this off.",
+    "refCornersPerLap": 9,
+    "minLapScale": 0.75,
+    "maxLapScale": 1.25,
     "rainTiresOnDryFactor": 2.0,
     "dangerZone": 25,
     "blowoutBelow": 5,
@@ -22,7 +27,8 @@
     "entrySpeed": 2,
     "pitTurnSpaces": 2,
     "mandatoryStops": 1,
-    "setsPerRace": { "short": 1, "long": 2, "longFromLaps": 4 },
+    "setsPerRace": { "short": 1, "long": 2, "longFromLaps": 4, "extraSetEveryLaps": 6 },
+    "_extraSetEveryLaps": "Long races: one more set of each tire (dry and rain) for every this many laps past longFromLaps. 10 laps = 3 sets, 60 laps = 11 sets.",
     "rainSetsPerRace": { "short": 1, "long": 2 },
     "safetyCarPitTurnSpaces": 4,
     "crew": { "_about": "Pit crew luck. Most stops are normal. great = rejoin 1 space further on, slow = 2 back, bad (stuck wheel nut) = 4 back.", "great": 0.15, "slow": 0.12, "bad": 0.03, "greatSpaces": 1, "slowSpaces": 2, "badSpaces": 4 }

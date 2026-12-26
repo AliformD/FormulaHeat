@@ -1,5 +1,5 @@
 import { Bot, type BotProfile, type BotSkill, makeProfile } from './bot';
-import { allF1, baseHeatOnly, dryCompounds, type Compound } from './f1';
+import { allF1, baseHeatOnly, defaultF1, dryCompounds, type Compound } from './f1';
 import { Race, type Driver } from './race';
 import { createRng } from './random';
 import { botNames } from './simulate';
@@ -29,6 +29,8 @@ export interface BalanceOptions {
   /** Give each car one upgrade card (handed out in turn) to compare cards. */
   testUpgrades: boolean;
   seed: number;
+  /** How hard every bot pushes, 0 (careful) to 1 (pusher). Default 0.5. */
+  aggression?: number;
 }
 
 interface Tally {
@@ -38,6 +40,7 @@ interface Tally {
   outs: number;
 }
 
+const round1 = (n: number) => Math.round(n * 10) / 10;
 const tally = (): Tally => ({ races: 0, places: 0, wins: 0, outs: 0 });
 
 export interface BalanceReport {
@@ -52,10 +55,16 @@ export interface BalanceReport {
   stops: Record<string, { avgPlace: number; n: number }>;
   /** By upgrade card ('none' = no card). */
   upgrades: Record<string, { avgPlace: number; winRate: number; n: number }>;
+  /**
+   * How fast each tire wears in these races (F1 rules). perCorner = average
+   * wear (%) per corner taken, perLap = per lap, lapsPerSet = how many laps
+   * a fresh set lasts at that rate before it is down to the blowout line.
+   */
+  wear: Record<string, { corners: number; perCorner: number; perLap: number; lapsPerSet: number }>;
 }
 
 /** The same steady bot for everyone, so only the tire / card differs. */
-const evenProfile = (skill: BotSkill): BotProfile => ({ ...makeProfile(skill, createRng(1)), aggression: 0.5 });
+const evenProfile = (skill: BotSkill, aggression = 0.5): BotProfile => ({ ...makeProfile(skill, createRng(1)), aggression });
 
 export function runBalance(o: BalanceOptions): BalanceReport {
   const f1 = o.rules === 'f1' ? allF1 : baseHeatOnly;
@@ -69,6 +78,7 @@ export function runBalance(o: BalanceOptions): BalanceReport {
   const perCar = { spinOuts: 0, heatPaid: 0, pitStops: 0, ersUses: 0, boosts: 0 };
   const perRace = { crashes: 0, blowoutsOut: 0, safetyCars: 0, redFlags: 0, snowStops: 0 };
   let tireTurn = 0;
+  const wearT = new Map<string, { corners: number; wear: number }>();
   let cardTurn = 0;
 
   for (let r = 0; r < o.races; r++) {
@@ -79,7 +89,7 @@ export function runBalance(o: BalanceOptions): BalanceReport {
     const startTire = new Map<number, Compound>();
     const card = new Map<number, string>();
     for (const car of race.cars) {
-      const bot = new Bot(evenProfile(o.skill), seed + car.id);
+      const bot = new Bot(evenProfile(o.skill, o.aggression), seed + car.id);
       drivers.set(car.id, bot);
       if (f1.tires) {
         const wet = race.weather && race.weather.wetSectors(1) >= 2;
@@ -96,7 +106,17 @@ export function runBalance(o: BalanceOptions): BalanceReport {
     race.playToEnd(drivers, 400);
     rounds += race.round;
     if (race.stopped && race.events.some((e) => e.type === 'raceStopped' && e.reason === 'snow')) perRace.snowStops++;
+    // Which tire each car is on, to add up wear by compound.
+    const onTire = new Map<string, string>(race.cars.map((c) => [c.name, startTire.get(c.id) ?? 'medium']));
     for (const e of race.events) {
+      if (e.type === 'pitStop') onTire.set(e.car, e.compound);
+      if (e.type === 'wear') {
+        const k = onTire.get(e.car) ?? 'medium';
+        const t = wearT.get(k) ?? { corners: 0, wear: 0 };
+        t.corners++;
+        t.wear += e.amount;
+        wearT.set(k, t);
+      }
       if (e.type === 'crash') perRace.crashes++;
       if (e.type === 'out' && e.reason === 'blowout') perRace.blowoutsOut++;
       if (e.type === 'incident') {
@@ -155,6 +175,13 @@ export function runBalance(o: BalanceOptions): BalanceReport {
     finishRate: Math.round((finished / Math.max(1, carRaces)) * 1000) / 1000,
     tires: sum(tires),
     stops: Object.fromEntries(Object.entries(sum(stopsT)).map(([k, v]) => [k, { avgPlace: v.avgPlace, n: v.n }])),
+    wear: Object.fromEntries(
+      [...wearT.entries()].sort().map(([k, t]) => {
+        const perCorner = t.wear / Math.max(1, t.corners);
+        const perLap = perCorner * Math.max(1, o.track.corners.length);
+        return [k, { corners: t.corners, perCorner: round1(perCorner), perLap: round1(perLap), lapsPerSet: round1((100 - defaultF1.wear.blowoutBelow) / Math.max(0.01, perLap)) }];
+      }),
+    ),
     upgrades: Object.fromEntries(Object.entries(sum(ups)).map(([k, v]) => [k, { avgPlace: v.avgPlace, winRate: v.winRate, n: v.n }])),
   };
 }

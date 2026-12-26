@@ -12,6 +12,11 @@ export const allCompounds: Compound[] = ['soft', 'medium', 'hard', 'inter', 'wet
 export interface TireSpec {
   cornerBonus: number;
   wearRate: number;
+  /**
+   * Wear taken OFF for each point over the printed speed (soft = 1). Makes
+   * pushing past the printed speed cheaper on this tire. 0 or missing = none.
+   */
+  overWearRelief?: number;
   pitExitBoost: number;
 }
 
@@ -23,6 +28,15 @@ export interface F1Config {
     overFactor: number;
     /** 2 = each extra point over the printed speed hurts more than the one before. */
     overPower: number;
+    /**
+     * Tracks have 4 to 15 corners a lap. So a tire lasts about the same
+     * number of LAPS everywhere, each corner's wear is multiplied by
+     * (refCornersPerLap / corners on this track), kept between minLapScale
+     * and maxLapScale. 0 or missing = off (every corner wears the same).
+     */
+    refCornersPerLap?: number;
+    minLapScale?: number;
+    maxLapScale?: number;
     rainTiresOnDryFactor: number;
     dangerZone: number;
     blowoutBelow: number;
@@ -32,7 +46,7 @@ export interface F1Config {
     entrySpeed: number;
     pitTurnSpaces: number;
     mandatoryStops: number;
-    setsPerRace: { short: number; long: number; longFromLaps: number };
+    setsPerRace: { short: number; long: number; longFromLaps: number; extraSetEveryLaps?: number };
     rainSetsPerRace: { short: number; long: number };
     safetyCarPitTurnSpaces: number;
     /**
@@ -100,23 +114,49 @@ export function tireBonus(tire: TireState, cfg: F1Config): number {
 
 /**
  * Wear for taking a corner at `speed`, compared to its PRINTED speed.
- * Under the printed speed: a little. At it: some. Each point over: more.
+ * Under the printed speed: a little. At it: some. Each point over: more
+ * (minus the tire's overWearRelief for each point over, never less than
+ * the wear at the printed speed). `lapScale` comes from wearLapScale().
  */
-export function cornerWear(compound: Compound, speed: number, printed: number, cfg: F1Config, wetTrack = false): number {
+export function cornerWear(compound: Compound, speed: number, printed: number, cfg: F1Config, wetTrack = false, lapScale = 1): number {
   const w = cfg.wear;
-  let rate = cfg.tires[compound].wearRate;
+  const spec = cfg.tires[compound];
+  let rate = spec.wearRate;
   if ((compound === 'inter' || compound === 'wet') && !wetTrack) rate *= w.rainTiresOnDryFactor;
-  if (speed < printed) return rate * w.underFactor;
-  return rate * (w.atFactor + w.overFactor * Math.pow(speed - printed, w.overPower ?? 1));
+  if (speed < printed) return rate * w.underFactor * lapScale;
+  const over = speed - printed;
+  const atPrinted = rate * w.atFactor;
+  const wear = rate * (w.atFactor + w.overFactor * Math.pow(over, w.overPower ?? 1)) - (spec.overWearRelief ?? 0) * over;
+  return Math.max(atPrinted, wear) * lapScale;
+}
+
+/**
+ * How much each corner's wear is multiplied by on a track with this many
+ * corners a lap (see refCornersPerLap). 1 when it is switched off.
+ */
+export function wearLapScale(cornersPerLap: number, cfg: F1Config): number {
+  const ref = cfg.wear.refCornersPerLap ?? 0;
+  if (!ref || cornersPerLap <= 0) return 1;
+  const lo = cfg.wear.minLapScale ?? 0.5;
+  const hi = cfg.wear.maxLapScale ?? 2.5;
+  return Math.min(hi, Math.max(lo, ref / cornersPerLap));
 }
 
 /** How many sets of each dry tire a car gets for a race of this many laps. */
 export function setsForRace(laps: number, cfg: F1Config): number {
-  return laps >= cfg.pits.setsPerRace.longFromLaps ? cfg.pits.setsPerRace.long : cfg.pits.setsPerRace.short;
+  const s = cfg.pits.setsPerRace;
+  return laps >= s.longFromLaps ? s.long + extraSets(laps, cfg) : s.short;
 }
 
 export function rainSetsForRace(laps: number, cfg: F1Config): number {
-  return laps >= cfg.pits.setsPerRace.longFromLaps ? cfg.pits.rainSetsPerRace.long : cfg.pits.rainSetsPerRace.short;
+  const s = cfg.pits.setsPerRace;
+  return laps >= s.longFromLaps ? cfg.pits.rainSetsPerRace.long + extraSets(laps, cfg) : cfg.pits.rainSetsPerRace.short;
+}
+
+/** Long races get one more set for every extraSetEveryLaps laps past longFromLaps. */
+function extraSets(laps: number, cfg: F1Config): number {
+  const s = cfg.pits.setsPerRace;
+  return s.extraSetEveryLaps ? Math.floor((laps - s.longFromLaps) / s.extraSetEveryLaps) : 0;
 }
 
 export const compoundNames: Record<Compound, string> = {

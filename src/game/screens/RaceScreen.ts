@@ -384,7 +384,7 @@ export class RaceScreen extends Screen implements HumanSeat {
         'Pick your starting tires',
         wet
           ? 'It is raining! Intermediate: cancels light rain. Wet: cancels heavy rain. Dry tires lose their bonus in the rain.'
-          : 'Soft: +4 in corners, wears fast, can overtake. Medium: +2. Hard: +1, lasts longest.' + (this.race.weather ? ' Check the forecast (top).' : ''),
+          : 'Soft: +4 in corners, can overtake, lasts 1-3 laps. Medium: +2, 2-6 laps. Hard: +1, 6+ laps.' + (this.race.weather ? ' Check the forecast (top).' : ''),
         options.map((c) => compoundNames[c]),
       );
       this.race.setStartingTire(car, options.find((c) => compoundNames[c] === answer)!);
