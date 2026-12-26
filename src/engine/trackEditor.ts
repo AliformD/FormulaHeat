@@ -1,4 +1,5 @@
 import { checkTrackFile, type CornerSegment, type Segment, type TrackFile } from './trackFile';
+import { clampLaps } from './race';
 
 /**
  * The rules side of the track editor: making, changing, checking and
@@ -284,7 +285,7 @@ export function trackFromJson(text: string): TrackFile | string {
     const t = JSON.parse(text) as TrackFile;
     if (!t || typeof t !== 'object' || !Array.isArray(t.segments)) return 'That is not a track file.';
     if (typeof t.id !== 'string' || typeof t.name !== 'string') return 'The track needs an id and a name.';
-    t.defaultLaps ??= 2;
+    t.defaultLaps = clampLaps(t.defaultLaps ?? 2);
     return t;
   } catch {
     return 'That text is not valid JSON.';

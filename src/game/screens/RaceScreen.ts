@@ -1215,7 +1215,7 @@ export class RaceScreen extends Screen implements HumanSeat {
       new ResultsScreen(`${this.setup.track.name}: results`, rows, [
         { label: 'Race again', primary: true, onClick: (sc) => sc.game.show(new RaceScreen({ ...this.setup, seed: newSeed() })) },
         { label: 'Main menu', onClick: (sc) => sc.game.show(new TitleScreen()) },
-      ]),
+      ], this.race.laps),
     );
   }
 

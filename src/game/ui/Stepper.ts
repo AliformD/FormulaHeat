@@ -9,6 +9,7 @@ import { sound } from '../audio/sound';
 export class Stepper<T> extends Container {
   private index: number;
   private readonly valueText: Text;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     label: string,
@@ -40,10 +41,16 @@ export class Stepper<T> extends Container {
       a.position.set(x, 28);
       a.eventMode = 'static';
       a.cursor = 'pointer';
-      a.on('pointertap', () => {
+      // Click = one step. Press and hold = keep stepping, faster and faster
+      // (handy for long lists, like 1 to 99 laps).
+      a.on('pointerdown', () => {
         sound.play('click');
         this.step(dir);
+        this.startHold(dir);
       });
+      a.on('pointerup', () => this.stopHold());
+      a.on('pointerupoutside', () => this.stopHold());
+      a.on('pointerleave', () => this.stopHold());
       this.addChild(a);
     };
     arrow(-1, leftX);
@@ -53,6 +60,38 @@ export class Stepper<T> extends Container {
 
   get value(): T {
     return this.values[this.index];
+  }
+
+  /** Show a different value (without calling onChange). */
+  select(v: T): void {
+    const i = this.values.indexOf(v);
+    if (i < 0) return;
+    this.index = i;
+    this.refresh();
+  }
+
+  /** Holding an arrow down: wait a moment, then repeat, speeding up. */
+  private startHold(dir: number): void {
+    this.stopHold();
+    // Short lists don't need it (and it would just whizz past the choice).
+    if (this.values.length < 12) return;
+    let delay = 380;
+    const tick = () => {
+      this.step(dir);
+      delay = Math.max(35, delay * 0.82);
+      this.holdTimer = setTimeout(tick, delay);
+    };
+    this.holdTimer = setTimeout(tick, delay);
+  }
+
+  private stopHold(): void {
+    if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+  }
+
+  override destroy(options?: Parameters<Container['destroy']>[0]): void {
+    this.stopHold();
+    super.destroy(options);
   }
 
   private step(dir: number): void {
