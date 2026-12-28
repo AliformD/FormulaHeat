@@ -35,7 +35,8 @@ export type RaceEvent =
   | { type: 'pitEntry'; car: string; to: number; speed: number }
   | { type: 'pitLimit'; car: string; speed: number; heatPaid: number }
   | { type: 'pitStop'; car: string; compound: string; refreshed: boolean; to: number; lane: number; crew?: 'great' | 'normal' | 'slow' | 'bad' }
-  | { type: 'pitRejoin'; car: string; at: number }
+  | { type: 'pitWait'; car: string }
+  | { type: 'pitRejoin'; car: string; at: number; laneSpaces?: number }
   | { type: 'exitBoost'; car: string; spaces: number; to: number; lane: number }
   | { type: 'penalty'; car: string; reason: string }
   | { type: 'ers'; car: string; spent: number; spaces: number; from: number; to: number; lane: number; battery: number }
@@ -114,9 +115,11 @@ export function describeEvent(e: RaceEvent, spacesPerLap: number): string {
     case 'pitLimit':
       return e.heatPaid > 0 ? `${e.car} enters the pits at speed ${e.speed}: over the pit limit, pays ${e.heatPaid} Heat.` : `${e.car} enters the pits at the speed limit.`;
     case 'pitStop':
-      return `🔧 ${e.car} pits: new ${e.compound} tires${e.refreshed ? ' and a fresh deck' : ''}.${e.crew === 'great' ? ' Great stop!' : e.crew === 'slow' ? ' Slow stop.' : e.crew === 'bad' ? ' Bad stop: a wheel nut got stuck!' : ''} Waits at the pit exit (space ${sp(e.to)}).`;
+      return `🔧 ${e.car} pits: new ${e.compound} tires${e.refreshed ? ' and a fresh deck' : ''}.${e.crew === 'great' ? ' Great stop!' : e.crew === 'slow' ? ' Slow stop.' : e.crew === 'bad' ? ' Bad stop: a wheel nut got stuck!' : ''} Waits in the pit box for one turn.`;
+    case 'pitWait':
+      return `${e.car} waits in the pit box.`;
     case 'pitRejoin':
-      return `${e.car} drives out of the pit lane.`;
+      return e.laneSpaces ? `${e.car} drives down the pit lane (${e.laneSpaces} spaces of the move) and back onto the track.` : `${e.car} drives out of the pit lane.`;
     case 'exitBoost':
       return `${e.car} gets a pit exit boost: +${e.spaces} spaces.`;
     case 'ers':

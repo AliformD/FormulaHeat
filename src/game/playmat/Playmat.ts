@@ -324,9 +324,9 @@ export class Playmat extends Container {
     this.pickedGear = options.some((o) => o.gear === car.gear) ? car.gear : options[0].gear;
     this.shifter.setAllowed(options.map((o) => o.gear), new Map(options.map((o) => [o.gear, o.heatCost])));
     await this.shifter.moveTo(this.pickedGear);
-    // Pitting is offered when the pit entry is close (within reach of a big move).
-    const away = this.race.spacesToPitEntry(car);
-    this.pitOn = this.race.canPit(car) && away !== null && away <= 20 ? false : null;
+    // The pit button is there whenever you can pit. It remembers your choice:
+    // once on, it stays on until your car turns into the pits.
+    this.pitOn = this.race.canPit(car) ? car.pitRequest : null;
 
     for (;;) {
       await this.pickGearStep(car);
@@ -386,7 +386,7 @@ export class Playmat extends Container {
         ];
         if (this.pitOn !== null) {
           list.push({
-            label: this.pitOn ? 'Pit: YES' : 'Pit: no',
+            label: this.pitOn ? '🔧 Pit: YES' : 'Pit: no',
             primary: this.pitOn,
             onClick: () => {
               this.pitOn = !this.pitOn;
@@ -588,9 +588,18 @@ export class Playmat extends Container {
     if (cap !== null) {
       lines.push(this.race.isFrontRow(car) ? `🟨 Safety car: you're in the front row, you move exactly ${cap}. A low gear cools your engine!` : `🟨 Safety car: up to ${cap} spaces, and no passing the car ahead. A low gear cools your engine!`);
     }
+    if (car.pitState === 'pitExit') {
+      lines.push(`🔧 Leaving the pits: the first ${car.pitLane} spaces of your move drive down the pit lane.${car.exitBoost > 0 ? ` Then +${car.exitBoost} pit exit boost.` : ''}`);
+    }
     if (this.pitOn) {
       const limit = this.race.f1Config.pits.entrySpeed;
-      lines.push(`🔧 Pitting: you stop at the pit entry (${preview.pitAway} spaces away). Pit limit ${limit}: each speed point over costs 1 Heat.`);
+      const away = this.race.spacesToPitEntry(car) ?? 0;
+      const reaches = cards.length > 0 && preview.to - car.distance >= away;
+      lines.push(
+        reaches
+          ? `🔧 This move reaches the pit entry (${away} spaces away): you turn in. Pit limit ${limit}: each speed point over costs 1 Heat.`
+          : `🔧 Pit: YES stays on. You turn in on the first move that reaches the pit entry (${away} spaces away).`,
+      );
     }
     if (cards.length > 0) {
       // The speed itself is on the gauge. Only the extras go here.
@@ -621,6 +630,8 @@ export class Playmat extends Container {
     const stress = cards.filter((c) => c.kind === 'stress').length;
     // Adrenaline moves you 1 more space, but doesn't add to your speed for corners.
     let to = car.distance + (cap !== null ? Math.min(speed + extra, cap) : speed + extra);
+    // Leaving the pits: the pit lane uses the first spaces, then the exit boost adds some.
+    if (car.pitState === 'pitExit') to = car.distance + Math.max(0, to - car.distance - car.pitLane) + car.exitBoost;
     const pitAway = this.pitOn ? (this.race.spacesToPitEntry(car) ?? undefined) : undefined;
     const reachesPit = pitAway !== undefined && to - car.distance + stress >= pitAway;
     if (reachesPit) to = car.distance + pitAway;
