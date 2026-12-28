@@ -4,6 +4,8 @@ A top-down 2D racing board game for the web browser, built on the rules of a
 card-driven racing board game with an F1-style twist (tires, pit stops, ERS,
 weather, safety car).
 
+**Current version: Beta Release 1.0.** See the [release notes](CHANGELOG.md).
+
 The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## How the project is laid out

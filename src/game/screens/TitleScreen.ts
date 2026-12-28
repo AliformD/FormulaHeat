@@ -222,7 +222,7 @@ export class TitleScreen extends Screen {
     });
 
     const footer = new Text({
-      text: `Early build  ·  v${gameInfo.version}  ·  Phase ${gameInfo.phase}`,
+      text: `${gameInfo.release}  ·  v${gameInfo.version}`,
       style: { fontFamily: theme.font, fontSize: 18, fill: c.textDim },
     });
     footer.position.set(left, theme.designHeight - 60);
