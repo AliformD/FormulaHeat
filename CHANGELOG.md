@@ -18,7 +18,9 @@ played, but numbers and rules may still change after playtesting.
 - 20 tracks, with races up to 99 laps.
 - Card-driven racing: gears, corners, Heat, Stress, boost and slipstream.
 - Tires (soft, medium, hard, intermediate, wet) that wear down and can blow out.
-- Pit stops, and an ERS battery for extra spaces.
+- Pit stops: switch "Pit: YES" on once, pick tires when you drive in, wait one
+  turn, then drive out.
+- An ERS battery for extra spaces.
 - Weather that moves around the track, with a forecast. Snow stops the race.
 - Crashes, virtual safety car, safety car and red flags.
 - 11 upgrade cards.

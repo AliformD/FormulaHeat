@@ -40,10 +40,25 @@ export interface CarState {
   /**
    * Pit stop progress:
    * - 'none': on the track.
-   * - 'inPit': reached the pit lane. Next turn is the pit turn (tires, deck refresh).
+   * - 'inPit': turned into the pit lane. New tires go on straight away, then
+   *   the car sits still in its pit box for one whole turn (the pit wait).
+   * - 'pitExit': the wait is over. The car counts as being at the pit exit
+   *   (its distance), but the first `pitLane` spaces of its next move are
+   *   spent driving down the pit lane.
    */
-  /** none = on track, inPit = in the pit box, pitExit = new tires on, waiting in the pit exit lane to rejoin. */
   pitState: 'none' | 'inPit' | 'pitExit';
+  /**
+   * "Pit: YES" is switched on. It stays on from turn to turn: the first
+   * move that reaches the pit entry turns into the pits by itself.
+   */
+  pitRequest: boolean;
+  /** Spaces the pit crew's luck (and a safety car) moves the car's rejoin spot: + is ahead, - is behind. */
+  pitShift: number;
+  /**
+   * After the pit wait: how long the pit lane is. The car's next move spends
+   * this many spaces driving down the pit lane before it counts on the track.
+   */
+  pitLane: number;
   /** ERS battery units (0 to capacity). */
   ers: number;
   /** Extra spaces on the next turn after leaving the pits (the pit exit boost). */
@@ -88,7 +103,7 @@ export interface TurnInfo {
   mods: { cooldown: number; limitBonus: number; slipstreamBonus: number; wearFactor: number; pitLimitBonus: number };
   /** Used the ERS battery this turn. */
   ersUsed: boolean;
-  /** The player said "pit this turn". */
+  /** "Pit: YES" is on this turn: reaching the pit entry turns into the pits. */
   pitting: boolean;
   /** This turn's move reached the pit entry, so the car is in the pit lane. */
   enteredPit: boolean;
@@ -96,4 +111,4 @@ export interface TurnInfo {
   step: TurnStep;
 }
 
-export type TurnStep = 'plan' | 'pit' | 'reveal' | 'react' | 'slipstream' | 'corners' | 'discard' | 'draw' | 'done';
+export type TurnStep = 'plan' | 'wait' | 'pit' | 'reveal' | 'react' | 'slipstream' | 'corners' | 'discard' | 'draw' | 'done';

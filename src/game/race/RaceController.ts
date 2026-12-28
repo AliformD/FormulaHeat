@@ -60,7 +60,7 @@ export class RaceController {
 
     // 1. Everyone plans, face down. Bots first (instant), then humans.
     const active = order.filter((car) => race.turnOf(car).step !== 'done');
-    // (Cars in the pit lane don't plan: their turn is the pit stop.)
+    // (Cars waiting in the pit box don't plan: their turn is the pit wait.)
     const planning = active.filter((car) => race.turnOf(car).step === 'plan');
     for (const car of planning) {
       const seat = this.seat(car);
@@ -84,8 +84,8 @@ export class RaceController {
       if (!race.isRacing(car)) continue;
       await this.animator.turnStarts(car);
       const seat = this.seat(car);
-      if (race.turnOf(car).step === 'pit') {
-        await this.pitTurn(car, seat);
+      if (race.turnOf(car).step === 'wait') {
+        await this.pitWaitTurn(car, seat);
         continue;
       }
       race.reveal(car);
@@ -113,6 +113,7 @@ export class RaceController {
       }
       race.checkCorners(car);
       await this.flush();
+      if (race.turnOf(car).step === 'pit') await this.pitStop(car, seat);
       const discards = seat.kind === 'bot' ? seat.driver.chooseDiscards(race, car) : await seat.seat.askDiscard(car);
       race.discard(car, discards);
       await this.flush();
@@ -125,14 +126,21 @@ export class RaceController {
     await this.animator.roundEnds();
   }
 
-  /** The pit turn: tires, maybe a fresh deck, then back out on track. */
-  private async pitTurn(car: CarState, seat: Seat): Promise<void> {
+  /** Just turned into the pit lane: pick tires, maybe a fresh deck. */
+  private async pitStop(car: CarState, seat: Seat): Promise<void> {
     const race = this.race;
     const choice =
       seat.kind === 'bot'
         ? (seat.driver.choosePit?.(race, car) ?? { compound: race.bestSetLeft(car), refreshDeck: false })
         : await seat.seat.choosePit(car);
     race.pitStop(car, choice.compound, choice.refreshDeck);
+    await this.flush();
+  }
+
+  /** The pit wait: the car sits in its pit box this turn. It may still throw away cards and draw. */
+  private async pitWaitTurn(car: CarState, seat: Seat): Promise<void> {
+    const race = this.race;
+    race.pitWait(car);
     await this.flush();
     const discards = seat.kind === 'bot' ? seat.driver.chooseDiscards(race, car) : await seat.seat.askDiscard(car);
     race.discard(car, discards);
